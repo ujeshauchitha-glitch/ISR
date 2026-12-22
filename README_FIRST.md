@@ -26,6 +26,7 @@ The secret signing keys and feature caches are not in the repository. Running `e
 | `run_demo.py` | Live dashboard on http://localhost:8765, local only, with a per-run token |
 | `verify_audit.py` | Proves a decision log has not been edited |
 | `tests/run_scenarios.py` | 1,300 scenario tests, each with an exact expected outcome |
+| `tests/check_search.py` | Checks that the fast searches match brute force exactly |
 | `veritas/agent.py` | Watcher, cheap-first tool planner, stress test, watch lane, drift alarm, signed audit log |
 | `veritas/tools.py` | Detection tools: Content Credentials, invisible and visible watermarks, AI metadata, newsroom camera fingerprint, reverse-image search, image, voice and video forensics, context and claim checks |
 | `veritas/fusion.py` | Calibrated scoring, class-wise conformal abstention, the "real media" model, verdict rules |
@@ -49,7 +50,7 @@ The secret signing keys and feature caches are not in the repository. Running `e
 
 ```powershell
 cd prototype
-py -3.14 evaluate.py              # about 7 minutes: builds feeds, trains, calibrates, signs the model
+py -3.14 evaluate.py              # about 7 minutes the first time, 2 after that: builds feeds, trains, calibrates, signs the model
 py -3.14 tests/run_scenarios.py   # about 2 minutes: 1,300 scenario tests
 py -3.14 run_demo.py              # open http://localhost:8765
 ```

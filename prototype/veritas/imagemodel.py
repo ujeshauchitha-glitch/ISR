@@ -10,15 +10,21 @@ re-shared (cropped, rescaled, recoloured, recompressed). The unseen generator fa
 """
 from __future__ import annotations
 
+import functools
+
 import numpy as np
 
 from .common import box_blur, gray, radial_spectrum
 
+OFFSET = 16384            # larger than any pixel difference used below
 BANK_KINDS = ("real", "real_denoised", "real_heavy", "G1", "G2", "splice")
 BANK_SEED, BANK_JOBS, BANK_PER_JOB = 91000, 160, 60
 
 
-def integ(a): return np.pad(a.cumsum(0).cumsum(1), ((1, 0), (1, 0)))
+def integ(a):
+    I = np.zeros((a.shape[0] + 1, a.shape[1] + 1))
+    np.cumsum(np.cumsum(a, 0), 1, out=I[1:, 1:])
+    return I
 def win(I, k, s): return I[k:, k:][::s, ::s] - I[:-k, k:][::s, ::s] - I[k:, :-k][::s, ::s] + I[:-k, :-k][::s, ::s]
 def noise_profile(img):
     g = gray(img).astype(np.float64); f = {}
@@ -50,12 +56,19 @@ def noise_profile(img):
     return f
 
 
+@functools.lru_cache(maxsize=16)
+def _levels(q, T):
+    """Table: difference + OFFSET -> clip(round(difference / q), -T, T) + T."""
+    return (np.clip(np.round(np.arange(-OFFSET, OFFSET + 1) / q), -T, T) + T).astype(np.int64)
+
+
 def cooc(d, q, T=2):
     """Joint counts of 3 neighbouring quantised differences, along and across; sign- and direction-symmetric."""
-    k = np.clip(np.round(d / q), -T, T).astype(np.int32) + T; B = 2 * T + 1; h = np.zeros(B ** 3)
-    for a in (k, k.T):
-        for c in (a[:, :-2] * B * B + a[:, 1:-1] * B + a[:, 2:],): h += np.bincount(c.ravel(), minlength=B ** 3)
-    return h
+    B = 2 * T + 1
+    k = _levels(q, T).take(d + OFFSET)                       # table look-up instead of divide, round and clip
+    h = np.bincount((k[:, :-2] * (B * B) + k[:, 1:-1] * B + k[:, 2:]).ravel(), minlength=B ** 3)
+    h += np.bincount((k[:-2] * (B * B) + k[1:-1] * B + k[2:]).ravel(), minlength=B ** 3)
+    return h.astype(float)
 _s = None
 def fold(h):
     global _s

@@ -17,7 +17,7 @@ from dataclasses import dataclass, field
 
 import numpy as np
 
-from .common import hmac_hex, jpeg_roundtrip
+from .common import hmac_hex, jpeg_roundtrip, jpeg_roundtrip_u8
 from .explain import explain
 from .fusion import FEATURE_GROUPS, NOVELTY_P, Fusion, modality
 from .tools import (Memory, audio_forensics, camera_fingerprint, context_check, image_forensics,
@@ -240,8 +240,7 @@ class Agent:
             f2.update({f"audio.{k}": v for k, v in r.features.items()})
             how = "volume lowered 3 dB with faint background hiss added"
         else:
-            fr = np.stack([jpeg_roundtrip(f.astype(np.float32) / 255, 80) for f in item.frames])
-            r = video_forensics((fr * 255).astype(np.uint8), item.audio)
+            r = video_forensics(np.stack([jpeg_roundtrip_u8(f, 80) for f in item.frames]), item.audio)
             f2.update({f"video.{k}": v for k, v in r.features.items()})
             how = "frames re-encoded at JPEG quality 80"
         d2 = self.fusion.decide(mod, f2)

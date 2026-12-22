@@ -1,8 +1,8 @@
 Extracting features (cached after first run)...
-  picture model: 9600 simulated pictures in 171s
-  train: 1000 items in 99s
-  test: 1000 items in 104s
-  calib: 1500 items in 145s
+  picture model: 9600 simulated pictures in 209s
+  train: 1000 items in 94s
+  test: 1000 items in 102s
+  calib: 1500 items in 140s
 {
  "n_test": 1000,
  "n_fake": 384,
@@ -16,7 +16,7 @@ Extracting features (cached after first run)...
   "fpr": 0.0,
   "f1": 0.959349593495935,
   "abstain_rate": 0.041,
-  "auroc": 0.9939588406385281,
+  "auroc": 0.9939546130952381,
   "human_review_rate": 0.041,
   "watch_rate": 0.0,
   "human_review_rate_on_authentic": 0.02922077922077922
@@ -109,8 +109,8 @@ Extracting features (cached after first run)...
     "physics": 0.3274125080250454
    },
    "video": {
-    "p": 0.1684583657875928,
-    "physics": 0.24326757228223905
+    "p": 0.16845819335091558,
+    "physics": 0.2432677199202233
    }
   },
   "cleared_by_quick_stage": 146,
@@ -356,7 +356,7 @@ Extracting features (cached after first run)...
  "recall_unseen_fake_types": 0.7927927927927928,
  "flag_or_review_unseen": 0.8468468468468469,
  "flag_review_or_watch_unseen": 0.8468468468468469,
- "auroc_unseen_vs_all_real": 0.8865537615537615,
+ "auroc_unseen_vs_all_real": 0.8865391365391365,
  "proactivity": {
   "fakes_flagged_before_first_report": "354/384",
   "median_lead_time_min": 16.49027755040635

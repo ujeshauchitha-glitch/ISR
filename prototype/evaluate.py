@@ -11,6 +11,7 @@ Usage:  py -3.15 evaluate.py [--n-train 1000 --n-calib 1500 --n-test 1000]
 from __future__ import annotations
 
 import argparse
+import hashlib
 import warnings
 warnings.filterwarnings("ignore", category=RuntimeWarning)
 import json
@@ -21,6 +22,7 @@ from collections import Counter, defaultdict
 from concurrent.futures import ProcessPoolExecutor
 
 import numpy as np
+import PIL
 
 from veritas.agent import Agent
 from veritas.security import sign_model
@@ -32,7 +34,8 @@ from veritas.fusion import MODALITY_GROUPS, NOVELTY_P, Fusion, feature_names, mo
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 UNSEEN = {"G3", "clone_v2", "fullsynth"}
-FEATURE_VERSION = "v7"
+CACHE = os.environ.get("VERITAS_CACHE") or os.path.join(HERE, "cache")
+FEATURE_VERSION = "v8"
 WORKERS = max(1, min(6, (os.cpu_count() or 2) // 2))
 
 
@@ -62,25 +65,60 @@ def clopper_pearson(k: int, n: int, conf: float = 0.95) -> list[float]:
     return [lower, upper]
 
 
-def _bank_part(job: int):
-    """One part of the picture bank for the learned score (own seeds: shares nothing with any feed)."""
-    warnings.filterwarnings("ignore")
+def _sim_key() -> str:
+    """Fingerprint of the code that makes the simulated data: saved data is used only while this is unchanged."""
+    h = hashlib.sha256(f"{np.__version__} {PIL.__version__}".encode())
+    for f in ("feedsim.py", "common.py", "localhash.py", "fastsearch.py"):
+        with open(os.path.join(HERE, "veritas", f), "rb") as fh:
+            h.update(fh.read().replace(b"\r\n", b"\n"))
+    return h.hexdigest()[:12]
+
+
+def saved(name: str, make):
+    """Simulating media takes far longer than checking it, so the result is kept in the cache folder. Files from an
+    older simulator are replaced. (Our own pickles only: never point the cache folder at files from someone else.)"""
+    folder = os.path.join(CACHE, "sim")
+    path = os.path.join(folder, f"{name}.{_sim_key()}.pkl")
+    if os.path.exists(path):
+        with open(path, "rb") as fh:
+            return pickle.load(fh)
+    data = make()
+    os.makedirs(folder, exist_ok=True)
+    with open(path + ".part", "wb") as fh:
+        pickle.dump(data, fh, protocol=5)
+    os.replace(path + ".part", path)
+    for f in os.listdir(folder):
+        if f.startswith(name + ".") and f != os.path.basename(path):
+            os.remove(os.path.join(folder, f))
+    return data
+
+
+def _bank_pictures(job: int):
     rng = np.random.default_rng(BANK_SEED + job)
-    X, y = [], []
+    out = []
     for i in range(BANK_PER_JOB):
         kind = BANK_KINDS[i % len(BANK_KINDS)]
         im = np.asarray(make_image(rng, kind), np.float32)
         if i // len(BANK_KINDS) % 2:
             im = np.asarray(perturb_repost(rng, im), np.float32)
+        out.append((im, not kind.startswith("real")))
+    return out
+
+
+def _bank_part(job: int):
+    """One part of the picture bank for the learned score (own seeds: shares nothing with any feed)."""
+    warnings.filterwarnings("ignore")
+    X, y = [], []
+    for im, fake in saved(f"bank_{job:03d}", lambda: _bank_pictures(job)):
         basic = image_forensics(im).features
         v, prof = picture_features(im, basic)
         X.append(v.astype(np.float32))
-        y.append(not kind.startswith("real"))
+        y.append(fake)
     return X, y, len(basic) + len(prof)
 
 
 def train_image_model(cache=True) -> ImageModel:
-    path = os.path.join(HERE, "cache", f"image_model_{FEATURE_VERSION}.pkl")
+    path = os.path.join(CACHE, f"image_model_{FEATURE_VERSION}.pkl")
     if cache and os.path.exists(path):
         with open(path, "rb") as fh:
             return ImageModel.from_dict(pickle.load(fh))
@@ -113,12 +151,12 @@ def extract(items, index, image_model=None):
 
 
 def feed_rows(name, seed, n, split, image_model=None, cache=True):
-    path = os.path.join(HERE, "cache", f"{name}_{seed}_{n}_{FEATURE_VERSION}.pkl")
+    path = os.path.join(CACHE, f"{name}_{seed}_{n}_{FEATURE_VERSION}.pkl")
     if cache and os.path.exists(path):
         with open(path, "rb") as fh:
             return pickle.load(fh)
     t0 = time.time()
-    items, index = generate_feed(seed, n, split)
+    items, index = saved(f"feed_{seed}_{n}_{split}", lambda: generate_feed(seed, n, split))
     rows = extract(items, index, image_model)
     os.makedirs(os.path.dirname(path), exist_ok=True)
     with open(path, "wb") as fh:
@@ -173,7 +211,7 @@ def main():
         fh.write(sign_model(blob))
 
     # ---- full agent pass on the fresh test feed (rules + conformal + explanations)
-    items, index = generate_feed(33, a.n_test, "test")
+    items, index = saved(f"feed_33_{a.n_test}_test", lambda: generate_feed(33, a.n_test, "test"))
     agent = Agent(fusion, index)
     final, first, order, rechecks = {}, {}, [], 0
     for it in items:

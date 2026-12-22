@@ -10,6 +10,7 @@ AudioIndex - sound. 32 bits per 16 ms step: the sign of band-energy differences 
 from __future__ import annotations
 
 from dataclasses import dataclass
+from itertools import combinations
 
 import numpy as np
 from PIL import Image
@@ -20,6 +21,7 @@ N = 128                       # pictures are compared at 128 x 128
 SIZES = (128, 122, 116, 110, 104, 98, 92, 86, 80)
 STEP = 6                      # window grid, pixels
 HASH_RADIUS = 14              # of 63 bits: loose, because every shortlisted window is verified on pixels
+READY = 64                    # prepared pictures kept (about 9 MB)
 SHORTLIST = 32                # windows given the cheap look
 LOOK_CORR = 0.55              # unaligned grey correlation needed before the exact alignment
 MIN_CORR, MAX_TILE_ERR = 0.93, 0.50
@@ -84,11 +86,75 @@ class Match:
     mirrored: bool
 
 
+# every way to change at most 3 of 16 bits
+_FLIPS = np.array([sum(1 << b for b in c) for r in range(4) for c in combinations(range(16), r)], np.int64)
+
+
+class HashTables:
+    """All stored hashes within HASH_RADIUS (14) bits of a query, without scanning them all.
+
+    A 64-bit hash is cut into four 16-bit pieces. If at most 14 bits differ in total, at least one piece differs in at
+    most 3 bits (4 pieces with 4 or more would make 16), so looking up the 697 near values of each piece cannot miss a
+    match. Each table keeps the hashes sorted by its piece, so one lookup reads neighbours in memory. Small sets, and
+    hashes added since the tables were built, are simply scanned."""
+    BUILD_AT = 100_000
+
+    def __init__(self):
+        self._parts: list = []                 # hashes not in the tables yet
+        self._tail = np.empty(0, np.uint64)
+        self._tables: list = []                # per piece: (sorted hashes, their positions, bucket starts)
+        self._built = 0
+
+    def __len__(self):
+        return self._built + len(self._tail) + sum(map(len, self._parts))
+
+    def add(self, h: np.ndarray) -> None:
+        self._parts.append(h)
+
+    def _build(self):
+        H = self._tail
+        if self._built:
+            all_ = np.empty(self._built, np.uint64)
+            all_[self._tables[0][1]] = self._tables[0][0]
+            H = np.concatenate([all_, H])
+        self._tables = []
+        for j in range(4):
+            key = ((H >> np.uint64(16 * j)) & np.uint64(0xFFFF)).astype(np.uint16)
+            order = np.argsort(key, kind="stable").astype(np.int32)          # radix sort: linear time
+            self._tables.append((H[order], order, np.r_[0, np.bincount(key, minlength=65536).cumsum()]))
+        self._built, self._tail = len(H), np.empty(0, np.uint64)
+
+    def near(self, q: int) -> tuple[np.ndarray, np.ndarray]:
+        """(positions in ascending order, differing bits)"""
+        if self._parts:
+            self._tail = np.concatenate([self._tail] + self._parts)
+            self._parts = []
+        if len(self._tail) > max(self.BUILD_AT, self._built // 4):
+            self._build()
+        q64 = np.uint64(q)
+        d = np.bitwise_count(self._tail ^ q64)
+        i = np.flatnonzero(d <= HASH_RADIUS)
+        pos, dist = [i + self._built], [d[i]]
+        for j, (H, order, start) in enumerate(self._tables):
+            b = np.sort(((int(q) >> (16 * j)) & 0xFFFF) ^ _FLIPS)
+            a, n = start[b], start[b + 1] - start[b]
+            a, n = a[n > 0], n[n > 0]
+            if not len(n):
+                continue
+            at = np.repeat(a - np.r_[0, n.cumsum()[:-1]], n) + np.arange(n.sum())
+            d = np.bitwise_count(H[at] ^ q64)
+            k = d <= HASH_RADIUS
+            pos.append(order[at[k]].astype(np.int64))
+            dist.append(d[k])
+        pos, first = np.unique(np.concatenate(pos), return_index=True)
+        return pos, np.concatenate(dist)[first]
+
+
 class CropIndex:
     def __init__(self):
         self.cases: list = []                  # (payload, colour 128 x 128 uint8)
-        self._new: list = []
-        self._h = np.empty(0, np.uint64)
+        self.hashes = HashTables()
+        self._ready: dict = {}                 # the most recently compared pictures, prepared for comparison
 
     def __len__(self):
         return len(self.cases)
@@ -98,21 +164,17 @@ class CropIndex:
         self.cases.append((payload, c8))
         I = _integral(c8.mean(2))
         C = np.stack([_cells(I, *w) for w in WINDOWS])
-        self._new.append(np.concatenate([_hash(C), _hash(C[:, :, ::-1])]))
+        self.hashes.add(np.concatenate([_hash(C), _hash(C[:, :, ::-1])]))
 
     def search(self, img: np.ndarray) -> Match | None:
-        if self._new:
-            self._h = np.concatenate([self._h] + self._new)
-            self._new = []
-        if not len(self._h):
+        if not self.cases:
             return None
         q = to_rgb8(img)
         Q = q.reshape(32, 4, 32, 4, 3).mean((1, 3), dtype=np.float64)
-        d = np.bitwise_count(self._h ^ _hash(Q.mean(2)))
-        hit = np.flatnonzero(d <= HASH_RADIUS)
+        hit, d = self.hashes.near(int(_hash(Q.mean(2))))
         if not len(hit):
             return None
-        hit = hit[np.argsort(d[hit], kind="stable")]
+        hit = hit[np.argsort(d, kind="stable")]
         W, best, tried = len(WINDOWS), None, {}
         for h in hit[:200]:
             cid, k = divmod(int(h), 2 * W)
@@ -120,21 +182,27 @@ class CropIndex:
             if tried.get(tag, 0) >= 4 or sum(tried.values()) >= SHORTLIST:       # four starting windows per picture
                 continue
             tried[tag] = tried.get(tag, 0) + 1
-            m = self._verify(Q, cid, WINDOWS[k % W], k >= W)
+            ready = self._ready.pop(tag, None)                 # prepared once, not once per window and post
+            if ready is None:
+                src = self.cases[cid][1]
+                src = src[:, ::-1] if k >= W else src
+                ready = (src, _integral(src @ _THIRD))
+                if len(self._ready) >= READY:
+                    del self._ready[next(iter(self._ready))]   # the least recently used one
+            self._ready[tag] = ready
+            m = self._verify(Q, cid, WINDOWS[k % W], k >= W, *ready)
             if m and (best is None or m.corr > best.corr):
                 best = m
                 if m.corr > 0.97:
                     break
         return best
 
-    def _verify(self, Q, cid, w, mir) -> Match | None:
-        src = self.cases[cid][1]
-        src = src[:, ::-1] if mir else src
+    def _verify(self, Q, cid, w, mir, src, Ig) -> Match | None:
         y, x, s = (float(v) for v in w)
         if mir:
             x = N - s - x
         z = lambda a: (a - a.mean()) / (a.std() + 1e-6)
-        Ig, qg = _integral(src @ _THIRD), z(Q.mean(2))
+        qg = z(Q.mean(2))
         if (z(_cells(Ig, y, x, s)) * qg).mean() < LOOK_CORR:
             return None
         I = _integral(src)

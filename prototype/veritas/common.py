@@ -26,23 +26,36 @@ def jpeg_roundtrip(img: np.ndarray, quality: int) -> np.ndarray:
     return np.asarray(Image.open(buf), dtype=np.float32) / 255.0
 
 
+def jpeg_roundtrip_u8(img: np.ndarray, quality: int) -> np.ndarray:
+    """jpeg_roundtrip for 8-bit pictures: same bytes, without the detour through floats."""
+    buf = io.BytesIO()
+    Image.fromarray(img).save(buf, format="JPEG", quality=int(quality))
+    buf.seek(0)
+    return np.asarray(Image.open(buf))
+
+
 def gray(img: np.ndarray) -> np.ndarray:
+    if img.ndim == 3 and img.shape[2] == 3 and img.dtype.kind == "f":      # same sum as mean(axis=2), 5 x faster
+        return (img[..., 0] + img[..., 1] + img[..., 2]) / img.dtype.type(3)
     return img.mean(axis=2) if img.ndim == 3 else img
 
 
 def box_blur(x: np.ndarray, k: int = 3) -> np.ndarray:
+    """k x k mean over the last two axes (earlier axes: a stack of pictures)."""
     pad = k // 2
-    h, w = x.shape
+    h, w = x.shape[-2:]
     if min(h, w) > pad:                       # reflect padding by index: same values as np.pad, less overhead
         iy = np.r_[pad:0:-1, 0:h, h - 2:h - 2 - pad:-1]
         ix = np.r_[pad:0:-1, 0:w, w - 2:w - 2 - pad:-1]
-        xp = x[iy].take(ix, axis=1)
+        xp = x.take(iy, axis=-2).take(ix, axis=-1)
     else:
-        xp = np.pad(x, pad, mode="reflect")
-    out = np.zeros_like(x)
-    for dy in range(k):
-        for dx in range(k):
-            out += xp[dy:dy + h, dx:dx + w]
+        xp = np.pad(x, [(0, 0)] * (x.ndim - 2) + [(pad, pad)] * 2, mode="reflect")
+    rows = xp[..., :h, :].copy()              # a box is a column sum of row sums: 2(k - 1) additions, not k * k
+    for d in range(1, k):
+        rows += xp[..., d:d + h, :]
+    out = rows[..., :w].copy()
+    for d in range(1, k):
+        out += rows[..., d:d + w]
     return out / (k * k)
 
 

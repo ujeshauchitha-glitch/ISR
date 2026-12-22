@@ -10,6 +10,8 @@ Evidence types (used for the independent-agreement rule):
 """
 from __future__ import annotations
 
+import heapq
+import math
 import functools
 import time
 from dataclasses import dataclass, field
@@ -70,9 +72,8 @@ _MARKS_M = np.stack([tz.ravel() for tz in _MARKS_Z.values()], 1)      # 64 pixel
 def visible_mark(img: np.ndarray) -> tuple[float, str | None]:
     """Search the four corners for a registered vendor logo (normalised cross-correlation).
     One matrix product scores all 81 offsets x 4 corners x vendors; the winner is then scored exactly."""
-    g = img.mean(2) if img.ndim == 3 else img
-    h, w = g.shape
-    regs = [g[y0:y0 + 16, x0:x0 + 16] for y0, x0 in ((0, 0), (0, w - 16), (h - 16, 0), (h - 16, w - 16))]
+    h, w = img.shape[:2]
+    regs = [gray(img[y0:y0 + 16, x0:x0 + 16]) for y0, x0 in ((0, 0), (0, w - 16), (h - 16, 0), (h - 16, w - 16))]
     P = np.stack([np.lib.stride_tricks.sliding_window_view(q, (8, 8)) for q in regs]).reshape(4, 81, 64).astype(np.float64)
     P -= P.mean(2, keepdims=True)
     P /= np.sqrt((P * P).mean(2, keepdims=True)) + 1e-9
@@ -397,9 +398,53 @@ def image_forensics(img: np.ndarray, model=None) -> ToolResult:
 
 # ============================================================================ audio forensics
 def _frames(x, L, H):
-    n = 1 + max(0, (len(x) - L) // H)
-    idx = np.arange(L)[None, :] + H * np.arange(n)[:, None]
-    return x[idx]
+    return np.lib.stride_tricks.sliding_window_view(x, L)[::H]
+
+
+class _Sound:
+    """Measurements of one recording. The quick pass tracks pitch on part of the frames; the full pass adds the rest."""
+    L, H = 640, 160
+
+    def __init__(self, wave):
+        self.wave = wave
+        self.x = x = wave.astype(np.float64)
+        self.fr = _frames(x, self.L, self.H)
+        self.rms_db = 20 * np.log10(np.sqrt((self.fr ** 2).mean(1)) + 1e-9)
+        self.P = np.abs(np.fft.rfft(x)) ** 2
+        self.fq = np.fft.rfftfreq(len(x), 1 / SR)
+        self.f0 = np.full(len(self.fr), np.nan)
+        self.done = np.zeros(len(self.fr), bool)
+
+    def band(self, lo, hi, closed=False):
+        """Power between lo and hi Hz (lo itself included if closed)."""
+        a, b = np.searchsorted(self.fq, lo, "left" if closed else "right"), np.searchsorted(self.fq, hi, "left")
+        return self.P[a:b]
+
+    def pitch(self, want):
+        """F0 by autocorrelation with parabolic refinement; NaN where not measured or not periodic."""
+        vi = np.flatnonzero(want & ~self.done)
+        if len(vi):
+            L, lo, hi = self.L, SR // 400, SR // 70
+            AC = np.fft.irfft(np.abs(np.fft.rfft(self.fr[vi] * np.hanning(L), 2 * L)) ** 2)[:, :L]
+            k = np.argmax(AC[:, lo:hi], axis=1) + lo
+            i = np.arange(len(vi))
+            a, b, c = AC[i, k - 1], AC[i, k], AC[i, k + 1]
+            ok = ~((b < 0.3 * AC[:, 0]) | (k <= lo) | (k >= hi - 1))
+            self.f0[vi[ok]] = (SR / (k + 0.5 * (a - c) / (a - 2 * b + c + 1e-12)))[ok]
+            self.done[vi] = True
+        return np.where(want, self.f0, np.nan)
+
+
+_last_sound = None
+
+
+def _sound(wave) -> _Sound:
+    """The latest recording is remembered, so going from the quick to the full pass repeats nothing."""
+    global _last_sound
+    s = _last_sound
+    if s is None or s.wave is not wave:
+        s = _last_sound = _Sound(wave)
+    return s
 
 
 @_timed
@@ -407,43 +452,22 @@ def audio_forensics(wave: np.ndarray, quick: bool = False) -> ToolResult:
     """quick: pitch is tracked on a quarter of the speech (runs of 12 frames); the rest is unchanged."""
     r = ToolResult("quick_audio" if quick else "audio_forensics", "artifact")
     f = r.features
-    x = wave.astype(np.float64)
-    L, H = 640, 160
-    fr = _frames(x, L, H)
-    rms_db = 20 * np.log10(np.sqrt((fr ** 2).mean(1)) + 1e-9)
+    snd = _sound(wave)
+    H, rms_db, band = snd.H, snd.rms_db, snd.band
     top = np.quantile(rms_db, 0.95)
     voiced = rms_db > top - 18
-    # F0 by autocorrelation with parabolic refinement
-    f0 = np.full(len(fr), np.nan)
-    lo, hi = SR // 400, SR // 70
-    vi = np.flatnonzero(voiced & (np.arange(len(fr)) // 12 % 4 == 0) if quick else voiced)
-    AC = np.fft.irfft(np.abs(np.fft.rfft(fr[vi] * np.hanning(L), 2 * L)) ** 2)[:, :L]
-    ks = np.argmax(AC[:, lo:hi], axis=1) + lo
-    for i, k, ac in zip(vi, ks, AC):
-        if ac[k] < 0.3 * ac[0] or k <= lo or k >= hi - 1:
-            continue
-        a, b, c = ac[k - 1], ac[k], ac[k + 1]
-        off = 0.5 * (a - c) / (a - 2 * b + c + 1e-12)
-        f0[i] = SR / (k + off)
-    rel = []
-    lf0 = np.log(f0)
-    for i in range(1, len(f0) - 1):
-        win = lf0[i - 1:i + 2]
-        if np.isnan(win).any():
-            continue
-        d = win[1] - 0.5 * (win[0] + win[2])       # curvature of the pitch track = micro-variation
-        if abs(d) < 0.15:
-            rel.append(d)
+    lf0 = np.log(snd.pitch(voiced & (np.arange(len(voiced)) // 12 % 4 == 0) if quick else voiced))
+    rel = lf0[1:-1] - 0.5 * (lf0[:-2] + lf0[2:])   # curvature of the pitch track = micro-variation
+    rel = rel[np.abs(rel) < 0.15]                  # also drops NaN: a neighbour without a pitch
     f["pitch_jitter"] = float(np.log10(1.4826 * np.median(np.abs(rel)) + 1e-5)) if len(rel) > 10 else -2.0
-    P = np.abs(np.fft.rfft(x)) ** 2
-    fq = np.fft.rfftfreq(len(x), 1 / SR)
-    f["hf_ratio_db"] = float(10 * np.log10(P[(fq > 5500) & (fq < 7800)].sum() / (P[(fq > 300) & (fq < 4000)].sum() + 1e-12) + 1e-12))
-    f["band_4k_db"] = float(10 * np.log10(P[(fq > 4000) & (fq < 5500)].sum() / (P[(fq > 300) & (fq < 4000)].sum() + 1e-12) + 1e-12))
+    speech = band(300, 4000).sum() + 1e-12
+    f["hf_ratio_db"] = float(10 * np.log10(band(5500, 7800).sum() / speech + 1e-12))
+    f["band_4k_db"] = float(10 * np.log10(band(4000, 5500).sum() / speech + 1e-12))
     floor = np.quantile(rms_db, 0.05)
     f["pause_floor_db"] = float(floor - top)
     # where the spectrum ends: phone codecs ~3.5 kHz (benign), vocoders 5-7 kHz, live mics ~8 kHz
     edges = np.arange(250, 8000, 250)
-    bands = np.array([P[(fq >= lo) & (fq < lo + 250)].mean() for lo in edges])
+    bands = np.array([band(lo, lo + 250, closed=True).mean() for lo in edges])
     ref = bands[(edges >= 300) & (edges < 3000)].mean()
     above = np.where(10 * np.log10(bands / (ref + 1e-12) + 1e-12) > -35)[0]
     f["cutoff_khz"] = float((edges[above.max()] + 250) / 1000) if len(above) else 0.25
@@ -501,6 +525,39 @@ def _face_component(sk: np.ndarray) -> np.ndarray:
     return comp
 
 
+class _Clip:
+    """Grey frames and their noise. The quick pass prepares a quarter of the frames; the full pass adds the rest."""
+
+    def __init__(self, frames_u8):
+        self.frames = frames_u8
+        T, n = frames_u8.shape[:2]
+        self.G, self.R = np.empty((T, n, n), np.float32), np.empty((T, n, n))
+        self.done = np.zeros(T, bool)
+
+    def need(self, sel):
+        todo = sel[~self.done[sel]]
+        for i in range(0, len(todo), 16):              # 16 frames at a time: few calls, still inside the CPU cache
+            b = todo[i:i + 16]
+            a = self.frames[b]
+            g = (a[..., 0].astype(np.uint16) + a[..., 1] + a[..., 2]) / np.float32(765)
+            self.G[b] = g
+            g = g.astype(np.float64)
+            self.R[b] = g - box_blur(g, 3)
+        self.done[todo] = True
+        return (self.G, self.R) if len(sel) == len(self.G) else (self.G[sel], self.R[sel])
+
+
+_last_clip = None
+
+
+def _clip(frames_u8) -> _Clip:
+    global _last_clip
+    c = _last_clip
+    if c is None or c.frames is not frames_u8:
+        c = _last_clip = _Clip(frames_u8)
+    return c
+
+
 @_timed
 def video_forensics(frames_u8: np.ndarray, audio: np.ndarray | None, quick: bool = False) -> ToolResult:
     """quick: noise is measured on a quarter of the frames (neighbouring pairs), but blended frames, blinks and
@@ -509,7 +566,6 @@ def video_forensics(frames_u8: np.ndarray, audio: np.ndarray | None, quick: bool
     f = r.features
     T, n = frames_u8.shape[:2]
     sel = np.flatnonzero(np.arange(T) % 8 < 2) if quick else np.arange(T)
-    V = frames_u8[sel].astype(np.float32) / 255
     K = len(sel)
     pairs = np.flatnonzero(np.diff(sel) == 1)
     med = _median_u8(frames_u8[sel])
@@ -522,13 +578,13 @@ def video_forensics(frames_u8: np.ndarray, audio: np.ndarray | None, quick: bool
     cy, cx = (y0 + y1) / 2, (x0 + x1) / 2
     bgmask = np.ones((n, n), bool)
     bgmask[max(0, y0 - 3):y1 + 4, max(0, x0 - 3):x1 + 4] = False
-    G = V.mean(3)
+    G, R = _clip(frames_u8).need(sel)
     res_med = noise_residual(med)
-    R = [noise_residual(G[t]) for t in range(K)]
-    noise_t = np.array([(R[t] - res_med)[bgmask].std() for t in range(K)])
+    Gb, Rb = G[:, bgmask], R[:, bgmask]
+    noise_t = (Rb - res_med[bgmask]).std(1)
     # temporal noise: is the "sensor noise" alive (changes every frame) or frozen?
-    tdiff = np.median([(G[t + 1] - G[t])[bgmask].std() for t in pairs]) / np.sqrt(2)
-    spatial = np.median([R[t][bgmask].std() for t in range(K)])
+    tdiff = np.median((Gb[pairs + 1] - Gb[pairs]).std(1)) / np.sqrt(2)
+    spatial = np.median(Rb.std(1))
     f["temporal_noise_ratio"] = float(np.log10(tdiff / (spatial + 1e-6) + 1e-4))
     # face vs background noise, measured on two flat cheek patches (below the eyes, beside the mouth) and
     # compared at equal brightness (sensor noise sd grows like sqrt(brightness))
@@ -541,12 +597,15 @@ def video_forensics(frames_u8: np.ndarray, audio: np.ndarray | None, quick: bool
     cheek &= er
     if cheek.sum() < 8:
         cheek = er if er.sum() >= 8 else sk
-    cheeks = np.array([(R[t] - res_med)[cheek].std() for t in range(K)])
-    bright = max(float(G[:, cheek].mean()), 1e-3) / max(float(G[:, bgmask].mean()), 1e-3)
+    cheeks = (R[:, cheek] - res_med[cheek]).std(1)
+    bright = max(float(G[:, cheek].mean()), 1e-3) / max(float(Gb.mean()), 1e-3)
     f["face_bg_noise_ratio"] = float(np.log10(np.median(cheeks) / (np.median(noise_t) * np.sqrt(bright) + 1e-6) + 1e-4))
     # ghost frames: isolated drops in per-frame noise (two frames averaged together)
     ratio = np.ones(K)
-    for t in range(0 if quick else T):
+    if not quick and T > 6:                # frames with three neighbours on both sides, all at once
+        w = np.lib.stride_tricks.sliding_window_view(noise_t, 7)
+        ratio[3:-3] = noise_t[3:-3] / (np.median(w[:, [0, 1, 2, 4, 5, 6]], axis=1) + 1e-9)
+    for t in () if quick else [t for t in range(T) if t < 3 or t >= T - 3 or T <= 6]:
         nb = np.r_[noise_t[max(0, t - 3):t], noise_t[t + 1:t + 4]]
         ratio[t] = noise_t[t] / (np.median(nb) + 1e-9)
     dips = (ratio < 0.8) & (noise_t > 0.004)          # need measurable noise to call a dip
@@ -571,7 +630,7 @@ def video_forensics(frames_u8: np.ndarray, audio: np.ndarray | None, quick: bool
         g = frames_u8[:, ::2, :, 1].astype(np.int16)
         e = np.abs(g[1:-1] + g[1:-1] - g[:-2] - g[2:]).mean((1, 2))
     else:
-        e = np.array([np.abs(G[t] - 0.5 * (G[t - 1] + G[t + 1])).mean() for t in range(1, T - 1)])
+        e = np.abs(G[1:-1] - 0.5 * (G[:-2] + G[2:])).mean((1, 2))
     ir = e / (np.median(e) + 1e-9)
     ghosts = [int(t + 1) for t in np.where(ir < 0.65)[0]]
     f["ghost_frames"] = float(len(ghosts))
@@ -587,8 +646,9 @@ def video_forensics(frames_u8: np.ndarray, audio: np.ndarray | None, quick: bool
                             f"editing cross-fade, so not counted as manipulation.", f"{a / FPS:.2f}-{b / FPS:.2f}s",
                             suspicious=False))
     # identity drift: face colour / width wobble over time
-    col = np.array([V[t][sk].mean(0) for t in range(K)])
-    widths = np.array([_skin(V[t, int(cy)]).sum() for t in range(K)], float)
+    some = frames_u8 if K == T else frames_u8[sel]
+    col = some[:, sk].mean(1) / 255
+    widths = _skin(some[:, int(cy)].astype(np.float32) / 255).sum(1).astype(float)
     f["identity_drift"] = float(np.log10(col.std(0).mean() + widths.std() / (widths.mean() + 1e-6) * 0.05 + 1e-4))
     # blinks from eye-region darkness
     grey = (lambda ys, xs: (frames_u8[:, ys, xs].astype(np.float32) / 255).mean(3)) if quick else (lambda ys, xs: G[:, ys, xs])
@@ -601,7 +661,10 @@ def video_forensics(frames_u8: np.ndarray, audio: np.ndarray | None, quick: bool
     f["lipsync_offset_ms"], f["lipsync_corr"] = 0.0, 0.0
     if audio is not None and mouth.std() > 1e-4:
         hop = SR // FPS
-        aenv = np.array([np.sqrt((audio[t * hop:(t + 1) * hop].astype(np.float64) ** 2).mean() + 1e-12) for t in range(T)])
+        if len(audio) >= T * hop:
+            aenv = np.sqrt((audio[:T * hop].astype(np.float64).reshape(T, hop) ** 2).mean(1) + 1e-12)
+        else:
+            aenv = np.array([np.sqrt((audio[t * hop:(t + 1) * hop].astype(np.float64) ** 2).mean() + 1e-12) for t in range(T)])
         a = (aenv - aenv.mean()) / (aenv.std() + 1e-9)
         m = (mouth - mouth.mean()) / (mouth.std() + 1e-9)
         lags = np.arange(-12, 13)
@@ -706,24 +769,68 @@ def context_check(item, memory) -> ToolResult:
 
 
 class Memory:
-    """Rolling window of recently seen items, for coordination detection."""
+    """Rolling window of recently seen items, for coordination detection.
+
+    Text: an inverted index (word pair -> posts holding it). Two posts can only be similar enough if they share one of
+    the rarest word pairs, so the most common pairs are never looked up; candidates are then compared exactly.
+    Pictures: one XOR + bit-count scan over packed 64-bit hashes. Both give the same answer as comparing every pair."""
+    MIN_JACCARD, MAX_BITS = 0.35, 10
 
     def __init__(self, window_s: float = 1800):
         self.window = window_s
-        self.recent: list = []
+        self.posts: dict[int, tuple] = {}          # sequence number -> (item, word pairs)
+        self.pairs: dict[str, dict] = {}           # word pair -> sequence numbers (a dict keeps arrival order)
+        self.by_time: list = []                    # heap of (ts, sequence number), oldest first
+        self._h = np.empty(256, np.uint64)         # picture hashes and their sequence numbers
+        self._s = np.empty(256, np.int64)
+        self._n = self._next = 0
+        self._last: tuple = (None, None)
+
+    def __len__(self):
+        return len(self.posts)
 
     def near_duplicates(self, item):
-        sh = shingles(item.text, 2)
-        h = _phash(item.image) if item.image is not None else None
-        out = []
-        for o in self.recent:
-            if item.ts - o["item"].ts > self.window or o["item"].account.id == item.account.id:
-                continue
-            if jaccard(sh, o["sh"]) >= 0.35 or (h is not None and o["h"] is not None and hamming(h, o["h"]) <= 10):
-                out.append(o["item"])
-        return out
+        if self._last[0] is item:                  # the agent asks twice per post: context check, then triage
+            return list(self._last[1])
+        sh, found = shingles(item.text, 2), set()
+        lists = sorted((self.pairs.get(p, {}) for p in sh), key=len)
+        need = math.ceil(self.MIN_JACCARD * len(sh) - 1e-9)       # smallest overlap that can reach the limit
+        seen = set()
+        for posting in lists[:len(sh) - need + 1]:
+            for q in posting:
+                if q not in seen:
+                    seen.add(q)
+                    if jaccard(sh, self.posts[q][1]) >= self.MIN_JACCARD:
+                        found.add(q)
+        if item.image is not None and self._n:
+            d = np.bitwise_count(self._h[:self._n] ^ np.uint64(_phash(item.image)))
+            found.update(q for q in self._s[:self._n][d <= self.MAX_BITS].tolist() if q in self.posts)
+        out = [self.posts[q][0] for q in sorted(found)]
+        out = [o for o in out if item.ts - o.ts <= self.window and o.account.id != item.account.id]
+        self._last = (item, out)
+        return list(out)
 
     def add(self, item):
-        self.recent.append(dict(item=item, sh=shingles(item.text, 2),
-                                h=_phash(item.image) if item.image is not None else None))
-        self.recent = [o for o in self.recent if item.ts - o["item"].ts <= self.window]
+        q, self._next, self._last = self._next, self._next + 1, (None, None)
+        sh = shingles(item.text, 2)
+        self.posts[q] = (item, sh)
+        for p in sh:
+            self.pairs.setdefault(p, {})[q] = None
+        heapq.heappush(self.by_time, (item.ts, q))
+        if item.image is not None:
+            if self._n == len(self._h):            # full: drop expired hashes, then grow only if still needed
+                keep = np.fromiter((s in self.posts for s in self._s.tolist()), bool, self._n)
+                k = int(keep.sum())
+                size = max(256, 2 * k)
+                h, s = np.empty(size, np.uint64), np.empty(size, np.int64)
+                h[:k], s[:k] = self._h[keep], self._s[keep]
+                self._h, self._s, self._n = h, s, k
+            self._h[self._n], self._s[self._n] = _phash(item.image), q
+            self._n += 1
+        while item.ts - self.by_time[0][0] > self.window:          # forget posts that left the window
+            _, old = heapq.heappop(self.by_time)
+            for p in self.posts.pop(old)[1]:
+                posting = self.pairs[p]
+                del posting[old]
+                if not posting:
+                    del self.pairs[p]

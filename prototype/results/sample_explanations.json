@@ -72,14 +72,14 @@
    {
     "tool": "context_check",
     "status": "ran",
-    "ms": 1.0,
+    "ms": 0.4,
     "n_facts": 3,
     "note": "public_safety"
    },
    {
     "tool": "calibrated_fusion",
     "status": "ran",
-    "ms": 1.2,
+    "ms": 0.6,
     "note": "p_fake=1.00, conformal set=['fake'], reality p=1.000 (ms = whole pipeline so far)"
    }
   ]
@@ -174,42 +174,42 @@
    {
     "tool": "similarity_lookup",
     "status": "ran",
-    "ms": 2.9,
+    "ms": 2.5,
     "n_facts": 1,
     "note": "phash=41cb34344ab53ef1"
    },
    {
     "tool": "context_check",
     "status": "ran",
-    "ms": 1.2,
+    "ms": 0.4,
     "n_facts": 3,
     "note": "public_safety"
    },
    {
     "tool": "watermark_check",
     "status": "ran",
-    "ms": 2.4,
+    "ms": 1.1,
     "n_facts": 1,
     "note": "no registered watermark + visible logo"
    },
    {
     "tool": "camera_fingerprint",
     "status": "ran",
-    "ms": 2.6,
+    "ms": 1.1,
     "n_facts": 0,
     "note": "best camera @northgate_news z=0.8"
    },
    {
     "tool": "image_forensics",
     "status": "ran",
-    "ms": 17.4,
+    "ms": 13.5,
     "n_facts": 2,
     "note": ""
    },
    {
     "tool": "calibrated_fusion",
     "status": "ran",
-    "ms": 27.1,
+    "ms": 19.0,
     "note": "p_fake=1.00, conformal set=['fake'], reality p=0.019 (ms = whole pipeline so far)"
    }
   ]
@@ -311,41 +311,41 @@
    {
     "tool": "context_check",
     "status": "ran",
-    "ms": 1.9,
+    "ms": 0.5,
     "n_facts": 2,
     "note": "public_safety"
    },
    {
     "tool": "watermark_check",
     "status": "ran",
-    "ms": 1.3,
+    "ms": 1.0,
     "n_facts": 0,
     "note": "no registered watermark"
    },
    {
     "tool": "quick_audio",
     "status": "ran",
-    "ms": 9.1,
+    "ms": 5.9,
     "n_facts": 2,
     "note": "quietest frame t=2.71s -> deep checks: the quick result is not clearly authentic"
    },
    {
     "tool": "audio_forensics",
     "status": "ran",
-    "ms": 12.9,
+    "ms": 7.0,
     "n_facts": 2,
     "note": "quietest frame t=2.71s"
    },
    {
     "tool": "calibrated_fusion",
     "status": "ran",
-    "ms": 26.2,
+    "ms": 15.6,
     "note": "p_fake=1.00, conformal set=['fake'], reality p=0.000 (ms = whole pipeline so far)"
    },
    {
     "tool": "stress_test",
     "status": "ran",
-    "ms": 12.5,
+    "ms": 15.0,
     "note": "volume lowered 3 dB with faint background hiss added: p_fake 1.00 -> 0.94"
    }
   ]
@@ -447,55 +447,55 @@
    {
     "tool": "context_check",
     "status": "ran",
-    "ms": 1.0,
+    "ms": 0.3,
     "n_facts": 4,
     "note": "public_safety"
    },
    {
     "tool": "watermark_check",
     "status": "ran",
-    "ms": 4.8,
+    "ms": 3.0,
     "n_facts": 0,
     "note": "no registered watermark"
    },
    {
     "tool": "quick_video",
     "status": "ran",
-    "ms": 20.9,
+    "ms": 13.7,
     "n_facts": 1,
     "note": ""
    },
    {
     "tool": "quick_audio",
     "status": "ran",
-    "ms": 9.6,
+    "ms": 3.7,
     "n_facts": 1,
     "note": "quietest frame t=3.29s -> deep checks: the quick result is not clearly authentic"
    },
    {
     "tool": "video_forensics",
     "status": "ran",
-    "ms": 86.4,
+    "ms": 39.1,
     "n_facts": 1,
     "note": ""
    },
    {
     "tool": "audio_forensics",
     "status": "ran",
-    "ms": 22.8,
+    "ms": 7.4,
     "n_facts": 1,
     "note": "quietest frame t=3.29s"
    },
    {
     "tool": "calibrated_fusion",
     "status": "ran",
-    "ms": 146.7,
+    "ms": 68.0,
     "note": "p_fake=1.00, conformal set=['fake'], reality p=0.000 (ms = whole pipeline so far)"
    },
    {
     "tool": "stress_test",
     "status": "ran",
-    "ms": 215.0,
+    "ms": 76.5,
     "note": "frames re-encoded at JPEG quality 80: p_fake 1.00 -> 1.00"
    }
   ]
@@ -574,28 +574,28 @@
    {
     "tool": "similarity_lookup",
     "status": "ran",
-    "ms": 2.8,
+    "ms": 3.4,
     "n_facts": 1,
     "note": "phash=17681b4a3893caed"
    },
    {
     "tool": "context_check",
     "status": "ran",
-    "ms": 1.2,
+    "ms": 0.5,
     "n_facts": 3,
     "note": "public_safety"
    },
    {
     "tool": "watermark_check",
     "status": "ran",
-    "ms": 1.9,
+    "ms": 1.2,
     "n_facts": 1,
     "note": "NovaDiffuse z=22.4"
    },
    {
     "tool": "camera_fingerprint",
     "status": "ran",
-    "ms": 2.4,
+    "ms": 1.5,
     "n_facts": 1,
     "note": "best camera @velora_times z=0.3, credited @civic_office"
    },
@@ -608,7 +608,7 @@
    {
     "tool": "calibrated_fusion",
     "status": "ran",
-    "ms": 8.6,
+    "ms": 6.9,
     "note": "p_fake=1.00, conformal set=['fake'], reality p=0.999 (ms = whole pipeline so far)"
    }
   ]
@@ -687,28 +687,28 @@
    {
     "tool": "similarity_lookup",
     "status": "ran",
-    "ms": 4.0,
+    "ms": 3.9,
     "n_facts": 0,
     "note": "phash=165aada55a2d6949"
    },
    {
     "tool": "context_check",
     "status": "ran",
-    "ms": 1.4,
+    "ms": 0.4,
     "n_facts": 4,
     "note": "defence"
    },
    {
     "tool": "watermark_check",
     "status": "ran",
-    "ms": 1.9,
+    "ms": 1.3,
     "n_facts": 1,
     "note": "ImageForge z=16.4"
    },
    {
     "tool": "camera_fingerprint",
     "status": "ran",
-    "ms": 2.0,
+    "ms": 1.4,
     "n_facts": 0,
     "note": "best camera @vwa_official z=0.5"
    },
@@ -721,7 +721,7 @@
    {
     "tool": "calibrated_fusion",
     "status": "ran",
-    "ms": 9.6,
+    "ms": 7.2,
     "note": "p_fake=1.00, conformal set=['fake'], reality p=0.999 (ms = whole pipeline so far)"
    }
   ]
@@ -784,28 +784,28 @@
    {
     "tool": "similarity_lookup",
     "status": "ran",
-    "ms": 15.7,
+    "ms": 13.7,
     "n_facts": 1,
     "note": "phash=0f0c9f3c07712dc3"
    },
    {
     "tool": "context_check",
     "status": "ran",
-    "ms": 2.2,
+    "ms": 0.4,
     "n_facts": 3,
     "note": "defence"
    },
    {
     "tool": "watermark_check",
     "status": "ran",
-    "ms": 3.2,
+    "ms": 1.2,
     "n_facts": 0,
     "note": "no registered watermark"
    },
    {
     "tool": "camera_fingerprint",
     "status": "ran",
-    "ms": 2.0,
+    "ms": 1.3,
     "n_facts": 0,
     "note": "best camera @velora_times z=0.4"
    },
@@ -818,7 +818,7 @@
    {
     "tool": "calibrated_fusion",
     "status": "ran",
-    "ms": 23.4,
+    "ms": 16.9,
     "note": "p_fake=0.98, conformal set=['fake'], reality p=0.999 (ms = whole pipeline so far)"
    }
   ]
@@ -913,48 +913,48 @@
    {
     "tool": "similarity_lookup",
     "status": "ran",
-    "ms": 9.0,
+    "ms": 12.8,
     "n_facts": 1,
     "note": "phash=44e5091a6bf63d38"
    },
    {
     "tool": "context_check",
     "status": "ran",
-    "ms": 1.6,
+    "ms": 0.5,
     "n_facts": 4,
     "note": "election"
    },
    {
     "tool": "watermark_check",
     "status": "ran",
-    "ms": 1.9,
+    "ms": 1.2,
     "n_facts": 0,
     "note": "no registered watermark"
    },
    {
     "tool": "camera_fingerprint",
     "status": "ran",
-    "ms": 2.0,
+    "ms": 1.2,
     "n_facts": 0,
     "note": "best camera @velora_times z=0.5"
    },
    {
     "tool": "image_forensics",
     "status": "ran",
-    "ms": 17.5,
+    "ms": 14.8,
     "n_facts": 2,
     "note": ""
    },
    {
     "tool": "calibrated_fusion",
     "status": "ran",
-    "ms": 33.3,
+    "ms": 31.0,
     "note": "p_fake=1.00, conformal set=['fake'], reality p=0.029 (ms = whole pipeline so far)"
    },
    {
     "tool": "stress_test",
     "status": "ran",
-    "ms": 20.1,
+    "ms": 15.3,
     "note": "re-saved as JPEG quality 80: p_fake 1.00 -> 1.00"
    }
   ]
@@ -1024,14 +1024,14 @@
    {
     "tool": "context_check",
     "status": "ran",
-    "ms": 1.0,
+    "ms": 0.3,
     "n_facts": 3,
     "note": "defence"
    },
    {
     "tool": "watermark_check",
     "status": "ran",
-    "ms": 0.8,
+    "ms": 0.7,
     "n_facts": 1,
     "note": "VoxClone z=18.9"
    },
@@ -1044,7 +1044,7 @@
    {
     "tool": "calibrated_fusion",
     "status": "ran",
-    "ms": 2.1,
+    "ms": 1.3,
     "note": "p_fake=0.94, conformal set=['fake'], reality p=0.992 (ms = whole pipeline so far)"
    }
   ]
@@ -1131,28 +1131,28 @@
    {
     "tool": "similarity_lookup",
     "status": "ran",
-    "ms": 3.4,
+    "ms": 3.0,
     "n_facts": 1,
     "note": "phash=7170b31f051e4e0f"
    },
    {
     "tool": "context_check",
     "status": "ran",
-    "ms": 1.4,
+    "ms": 0.4,
     "n_facts": 3,
     "note": "election"
    },
    {
     "tool": "watermark_check",
     "status": "ran",
-    "ms": 1.8,
+    "ms": 1.1,
     "n_facts": 1,
     "note": "DreamPix z=12.3"
    },
    {
     "tool": "camera_fingerprint",
     "status": "ran",
-    "ms": 2.0,
+    "ms": 1.3,
     "n_facts": 0,
     "note": "best camera @vwa_official z=0.4"
    },
@@ -1165,7 +1165,7 @@
    {
     "tool": "calibrated_fusion",
     "status": "ran",
-    "ms": 9.0,
+    "ms": 6.0,
     "note": "p_fake=1.00, conformal set=['fake'], reality p=0.999 (ms = whole pipeline so far)"
    }
   ]
