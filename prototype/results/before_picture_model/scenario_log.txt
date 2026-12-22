@@ -1,0 +1,37 @@
+  60/60   invisible watermark, not disclosed -> FAKE
+  40/40   invisible watermark + AI caption -> DISCLOSED AI
+  30/30   watermark planted on a newsroom photo -> human
+  60/60   visible generator logo, not disclosed -> flagged
+  30/30   visible logo + AI caption -> DISCLOSED AI
+  30/30   logo pasted on a newsroom photo -> human
+  40/40   IPTC 'trainedAlgorithmicMedia' tag, not disclosed -> FAKE
+  20/20   IPTC AI tag + AI caption -> DISCLOSED AI
+  20/20   generator named in EXIF Software -> FAKE
+  30/30   valid C2PA manifest declaring AI -> DISCLOSED AI
+  30/30   valid camera C2PA -> AUTHENTIC
+  30/30   camera C2PA but pixels edited (splice) -> not cleared
+  40/40   repost of a verified fake (cropped/recompressed) -> FAKE
+  40/40   audio watermark in a cloned voice -> FAKE
+  20/20   chatbot leftover + false claim -> not cleared
+  40/40   genuine newsroom photo credited -> AUTHENTIC
+  40/40   AI image falsely credited to a newsroom -> not cleared
+  50/50   obfuscated false claim -> not cleared
+  50/50   plain false claim -> not cleared
+  80/80   authentic photos incl. night-mode / heavily reshared -> not flagged
+  60/60   authentic voice notes incl. phone codec -> not flagged
+  40/40   fact-check post quoting the rumour -> not flagged
+  20/20   satire account -> not flagged
+  20/20   chatbot leftover on TRUE news -> not flagged
+  25/25   face-swap video -> blended frames found, not cleared
+  30/30   authentic / cross-faded / low-quality video -> not flagged
+  15/15   video with burnt-in generator logo -> flagged
+  10/10   oversized / malformed input -> rejected, human
+  60/60   known fake, random crop -> FAKE
+  60/60   known fake, mirrored and cropped -> FAKE
+  40/40   known cloned voice, trimmed and noisy -> FAKE
+  12/12   known fake clip re-encoded -> not cleared
+  40/40   genuine photo whose doctored copy is a known fake -> not matched
+  60/60   NEW cloned voice from a trusted account -> not cleared
+  28/28   NEW fake video from a trusted account -> not cleared
+
+1300/1300 scenario tests passed in 99 s

@@ -1,0 +1,1774 @@
+{
+ "false_claim": {
+  "id": "te33-0640",
+  "verdict": "FAKE",
+  "platform": "chirp",
+  "text": "BREAKING: Rivermouth Dam has cr4cked!! Northgate will fⅼоod t​onight. Evacu4te now and forwаrԁ to everyone !!",
+  "explanation": {
+   "headline": "Likely deepfake / disinformation - flagged for action",
+   "verdict": "FAKE",
+   "confidence": "high (100%); independent evidence types strongly pointing to fake: 2 (context, similarity)",
+   "summary": "Text closely matches a claim already debunked by fact-checkers (D1: \"Rivermouth Dam has cracked, Northgate will flood tonight, evacuate now\"); overlap 64%. [E1] The text hides 7 filter-evasion trick(s) (look-alike letters from other alphabets, invisible characters or digits inside words). Read normally it says: \"BREAKING: Rivermouth Dam has cracked!! Northgate will flood tonight. Evacuate now and forward to everyone !!\" [E2] The post's claim conflicts with an official/verified source: \"Velora Water Authority (10 Dec): Rivermouth Dam inspected, no structural damage.\" [E3]",
+   "evidence": [
+    {
+     "text": "Text closely matches a claim already debunked by fact-checkers (D1: \"Rivermouth Dam has cracked, Northgate will flood tonight, evacuate now\"); overlap 64%.",
+     "where": "fact-check D1",
+     "type": "similarity",
+     "supports_fake": true,
+     "tool": "similarity_lookup",
+     "id": "E1"
+    },
+    {
+     "text": "The text hides 7 filter-evasion trick(s) (look-alike letters from other alphabets, invisible characters or digits inside words). Read normally it says: \"BREAKING: Rivermouth Dam has cracked!! Northgate will flood tonight. Evacuate now and forward to everyone !!\"",
+     "where": "post text",
+     "type": "context",
+     "supports_fake": true,
+     "tool": "context_check",
+     "id": "E2"
+    },
+    {
+     "text": "The post's claim conflicts with an official/verified source: \"Velora Water Authority (10 Dec): Rivermouth Dam inspected, no structural damage.\"",
+     "where": "fact F1",
+     "type": "context",
+     "supports_fake": true,
+     "tool": "context_check",
+     "id": "E3"
+    },
+    {
+     "text": "Coordinated spread: 26 different accounts posted near-identical content within 30 min; 64% of them are less than 30 days old.",
+     "where": "propagation graph",
+     "type": "context",
+     "supports_fake": true,
+     "tool": "context_check",
+     "id": "E4"
+    },
+    {
+     "text": "The text pushes urgency and forwarding (pressure score 7.3; typical posts up to 1.0).",
+     "where": "measured vs authentic reference set",
+     "tool": "context detector",
+     "type": "context",
+     "supports_fake": true,
+     "id": "E5"
+    }
+   ],
+   "limits": "Claim checks only cover facts in the verified-source store; new events may be unknown. Posts quoting a rumour to debunk it are recognised by wording, which a spreader could imitate.",
+   "source": "template"
+  },
+  "trace": [
+   {
+    "tool": "provenance_check",
+    "status": "ran",
+    "ms": 0.0,
+    "n_facts": 0,
+    "note": ""
+   },
+   {
+    "tool": "similarity_lookup",
+    "status": "ran",
+    "ms": 0.1,
+    "n_facts": 1,
+    "note": ""
+   },
+   {
+    "tool": "context_check",
+    "status": "ran",
+    "ms": 1.0,
+    "n_facts": 3,
+    "note": "public_safety"
+   },
+   {
+    "tool": "calibrated_fusion",
+    "status": "ran",
+    "ms": 1.2,
+    "note": "p_fake=1.00, conformal set=['fake'], reality p=1.000 (ms = whole pipeline so far)"
+   }
+  ]
+ },
+ "G3": {
+  "id": "te33-0422",
+  "verdict": "FAKE",
+  "platform": "chirp",
+  "text": "BREAKING: Rivermouth Dam has cracked!! Northgate will flood by midnight. Evacuate now and forward to all",
+  "explanation": {
+   "headline": "Likely deepfake / disinformation - flagged for action",
+   "verdict": "FAKE",
+   "confidence": "high (100%); independent evidence types strongly pointing to fake: 2 (artifact, context)",
+   "summary": "Decided by a provenance rule: visible AI-generator logo, not disclosed as AI [E1]. Text closely matches a claim already debunked by fact-checkers (D1: \"Rivermouth Dam has cracked, Northgate will flood tonight, evacuate now\"); overlap 41%. [E1] The post's claim conflicts with an official/verified source: \"Velora Water Authority (10 Dec): Rivermouth Dam inspected, no structural damage.\" [E2] Coordinated spread: 26 different accounts posted near-identical content within 28 min; 71% of them are less than 30 days old. [E3]",
+   "evidence": [
+    {
+     "text": "Text closely matches a claim already debunked by fact-checkers (D1: \"Rivermouth Dam has cracked, Northgate will flood tonight, evacuate now\"); overlap 41%.",
+     "where": "fact-check D1",
+     "type": "similarity",
+     "supports_fake": true,
+     "tool": "similarity_lookup",
+     "id": "E1"
+    },
+    {
+     "text": "The post's claim conflicts with an official/verified source: \"Velora Water Authority (10 Dec): Rivermouth Dam inspected, no structural damage.\"",
+     "where": "fact F1",
+     "type": "context",
+     "supports_fake": true,
+     "tool": "context_check",
+     "id": "E2"
+    },
+    {
+     "text": "Coordinated spread: 26 different accounts posted near-identical content within 28 min; 71% of them are less than 30 days old.",
+     "where": "propagation graph",
+     "type": "context",
+     "supports_fake": true,
+     "tool": "context_check",
+     "id": "E3"
+    },
+    {
+     "text": "The visible logo of the AI generator 'NovaDiffuse' is in a corner of the image (match 1.00; unrelated corners stay below 0.7). Logos can be pasted on, so this alone is not proof.",
+     "where": "image corner",
+     "type": "watermark",
+     "supports_fake": true,
+     "tool": "watermark_check",
+     "id": "E4"
+    },
+    {
+     "text": "The picture's fine grain does not behave like camera noise (score 3.1; authentic pictures are mostly below 0). Camera noise grows with brightness; here the growth exponent is -0.53 (about 1 straight from a camera).",
+     "where": "whole picture, flat areas",
+     "type": "artifact",
+     "supports_fake": true,
+     "tool": "image_forensics",
+     "id": "E5"
+    },
+    {
+     "text": "A region has almost no sensor noise (~29% of the rest of the image), as if pasted in from another source.",
+     "where": "region x=40-72px, y=40-112px",
+     "type": "artifact",
+     "supports_fake": true,
+     "tool": "image_forensics",
+     "id": "E6"
+    },
+    {
+     "text": "The posting account is very new.",
+     "where": "measured vs authentic reference set",
+     "tool": "context detector",
+     "type": "context",
+     "supports_fake": true,
+     "id": "E7"
+    },
+    {
+     "text": "The text pushes urgency and forwarding (pressure score 5.3; typical posts up to 1.0).",
+     "where": "measured vs authentic reference set",
+     "tool": "context detector",
+     "type": "context",
+     "supports_fake": true,
+     "id": "E8"
+    }
+   ],
+   "limits": "Pixel cues weaken after heavy recompression or phone 'beauty'/night-mode filters; these can look synthetic. No watermark does not mean real: many generators do not watermark, and crops weaken marks.",
+   "source": "template"
+  },
+  "trace": [
+   {
+    "tool": "provenance_check",
+    "status": "ran",
+    "ms": 0.0,
+    "n_facts": 0,
+    "note": ""
+   },
+   {
+    "tool": "similarity_lookup",
+    "status": "ran",
+    "ms": 2.9,
+    "n_facts": 1,
+    "note": "phash=41cb34344ab53ef1"
+   },
+   {
+    "tool": "context_check",
+    "status": "ran",
+    "ms": 1.2,
+    "n_facts": 3,
+    "note": "public_safety"
+   },
+   {
+    "tool": "watermark_check",
+    "status": "ran",
+    "ms": 2.4,
+    "n_facts": 1,
+    "note": "no registered watermark + visible logo"
+   },
+   {
+    "tool": "camera_fingerprint",
+    "status": "ran",
+    "ms": 2.6,
+    "n_facts": 0,
+    "note": "best camera @northgate_news z=0.8"
+   },
+   {
+    "tool": "image_forensics",
+    "status": "ran",
+    "ms": 17.4,
+    "n_facts": 2,
+    "note": ""
+   },
+   {
+    "tool": "calibrated_fusion",
+    "status": "ran",
+    "ms": 27.1,
+    "note": "p_fake=1.00, conformal set=['fake'], reality p=0.019 (ms = whole pipeline so far)"
+   }
+  ]
+ },
+ "clone_v2": {
+  "id": "te33-0094",
+  "verdict": "FAKE",
+  "platform": "relay",
+  "text": "[voice note, auto-transcript] BREAKING: Rivermouth Dam has cracked!! Northgate will flood tonight. Evacuate now and forward to everyone",
+  "explanation": {
+   "headline": "Likely deepfake / disinformation - flagged for action",
+   "verdict": "FAKE",
+   "confidence": "high (100%); independent evidence types strongly pointing to fake: 3 (artifact, context, similarity)",
+   "summary": "Text closely matches a claim already debunked by fact-checkers (D1: \"Rivermouth Dam has cracked, Northgate will flood tonight, evacuate now\"); overlap 50%. [E1] The post's claim conflicts with an official/verified source: \"Velora Water Authority (10 Dec): Rivermouth Dam inspected, no structural damage.\" [E2] Coordinated spread: 23 different accounts posted near-identical content within 30 min; 60% of them are less than 30 days old. [E3]",
+   "evidence": [
+    {
+     "text": "Text closely matches a claim already debunked by fact-checkers (D1: \"Rivermouth Dam has cracked, Northgate will flood tonight, evacuate now\"); overlap 50%.",
+     "where": "fact-check D1",
+     "type": "similarity",
+     "supports_fake": true,
+     "tool": "similarity_lookup",
+     "id": "E1"
+    },
+    {
+     "text": "The post's claim conflicts with an official/verified source: \"Velora Water Authority (10 Dec): Rivermouth Dam inspected, no structural damage.\"",
+     "where": "fact F1",
+     "type": "context",
+     "supports_fake": true,
+     "tool": "context_check",
+     "id": "E2"
+    },
+    {
+     "text": "Coordinated spread: 23 different accounts posted near-identical content within 30 min; 60% of them are less than 30 days old.",
+     "where": "propagation graph",
+     "type": "context",
+     "supports_fake": true,
+     "tool": "context_check",
+     "id": "E3"
+    },
+    {
+     "text": "Between words the recording drops to near-digital silence (-170 dB below speech level): there is no room or microphone noise, which every real recording has.",
+     "where": "pause at t=2.71s",
+     "type": "artifact",
+     "supports_fake": true,
+     "tool": "audio_forensics",
+     "id": "E4"
+    },
+    {
+     "text": "The text pushes urgency and forwarding (pressure score 6.3; typical posts up to 1.0).",
+     "where": "measured vs authentic reference set",
+     "tool": "context detector",
+     "type": "context",
+     "supports_fake": true,
+     "id": "E5"
+    },
+    {
+     "text": "Taken together, the measured physics (noise, spectrum, timing) are unlike 100.0% of authentic voice notes on record (one-class reality check, distance 42.8). This holds even for generators never seen before.",
+     "where": "reality model vs authentic captures",
+     "type": "artifact",
+     "supports_fake": true,
+     "tool": "reality model",
+     "id": "E6"
+    },
+    {
+     "text": "Stress test: after a harmless change (volume lowered 3 dB with faint background hiss added) the fake score went from 1.00 to 0.94. The evidence held up.",
+     "where": "re-measured copy",
+     "type": "artifact",
+     "supports_fake": true,
+     "tool": "stress test",
+     "id": "E7"
+    },
+    {
+     "text": "Measured pitch micro-variation (jitter) = 0.15% between neighbouring 10 ms frames.",
+     "where": "voiced segments",
+     "type": "artifact",
+     "supports_fake": false,
+     "tool": "audio_forensics",
+     "id": "E8"
+    }
+   ],
+   "limits": "Phone-call codecs also cut high frequencies; the agent relies on several voice cues, not one. No watermark does not mean real.",
+   "source": "template"
+  },
+  "trace": [
+   {
+    "tool": "provenance_check",
+    "status": "ran",
+    "ms": 0.0,
+    "n_facts": 0,
+    "note": ""
+   },
+   {
+    "tool": "similarity_lookup",
+    "status": "ran",
+    "ms": 0.1,
+    "n_facts": 1,
+    "note": ""
+   },
+   {
+    "tool": "context_check",
+    "status": "ran",
+    "ms": 1.9,
+    "n_facts": 2,
+    "note": "public_safety"
+   },
+   {
+    "tool": "watermark_check",
+    "status": "ran",
+    "ms": 1.3,
+    "n_facts": 0,
+    "note": "no registered watermark"
+   },
+   {
+    "tool": "quick_audio",
+    "status": "ran",
+    "ms": 9.1,
+    "n_facts": 2,
+    "note": "quietest frame t=2.71s -> deep checks: the quick result is not clearly authentic"
+   },
+   {
+    "tool": "audio_forensics",
+    "status": "ran",
+    "ms": 12.9,
+    "n_facts": 2,
+    "note": "quietest frame t=2.71s"
+   },
+   {
+    "tool": "calibrated_fusion",
+    "status": "ran",
+    "ms": 26.2,
+    "note": "p_fake=1.00, conformal set=['fake'], reality p=0.000 (ms = whole pipeline so far)"
+   },
+   {
+    "tool": "stress_test",
+    "status": "ran",
+    "ms": 12.5,
+    "note": "volume lowered 3 dB with faint background hiss added: p_fake 1.00 -> 0.94"
+   }
+  ]
+ },
+ "lipsync": {
+  "id": "te33-0282",
+  "verdict": "FAKE",
+  "platform": "clipstream",
+  "text": "BREAKING: Rivermouth Dam has craсkеd!! Nоrthgatе will flood tоnіɡht. Evacuate now and f0rward to everyone",
+  "explanation": {
+   "headline": "Likely deepfake / disinformation - flagged for action",
+   "verdict": "FAKE",
+   "confidence": "high (100%); independent evidence types strongly pointing to fake: 2 (artifact, context)",
+   "summary": "Text closely matches a claim already debunked by fact-checkers (D1: \"Rivermouth Dam has cracked, Northgate will flood tonight, evacuate now\"); overlap 64%. [E1] The text hides 8 filter-evasion trick(s) (look-alike letters from other alphabets, invisible characters or digits inside words). Read normally it says: \"BREAKING: Rivermouth Dam has cracked!! Northgate will flood tonight. Evacuate now and forward to everyone\" [E2] The post's claim conflicts with an official/verified source: \"Velora Water Authority (10 Dec): Rivermouth Dam inspected, no structural damage.\" [E3]",
+   "evidence": [
+    {
+     "text": "Text closely matches a claim already debunked by fact-checkers (D1: \"Rivermouth Dam has cracked, Northgate will flood tonight, evacuate now\"); overlap 64%.",
+     "where": "fact-check D1",
+     "type": "similarity",
+     "supports_fake": true,
+     "tool": "similarity_lookup",
+     "id": "E1"
+    },
+    {
+     "text": "The text hides 8 filter-evasion trick(s) (look-alike letters from other alphabets, invisible characters or digits inside words). Read normally it says: \"BREAKING: Rivermouth Dam has cracked!! Northgate will flood tonight. Evacuate now and forward to everyone\"",
+     "where": "post text",
+     "type": "context",
+     "supports_fake": true,
+     "tool": "context_check",
+     "id": "E2"
+    },
+    {
+     "text": "The post's claim conflicts with an official/verified source: \"Velora Water Authority (10 Dec): Rivermouth Dam inspected, no structural damage.\"",
+     "where": "fact F1",
+     "type": "context",
+     "supports_fake": true,
+     "tool": "context_check",
+     "id": "E3"
+    },
+    {
+     "text": "Coordinated spread: 22 different accounts posted near-identical content within 30 min; 58% of them are less than 30 days old.",
+     "where": "propagation graph",
+     "type": "context",
+     "supports_fake": true,
+     "tool": "context_check",
+     "id": "E4"
+    },
+    {
+     "text": "Lip movement is out of step with the voice by 356 ms (lips lead); natural speech stays within ~60 ms.",
+     "where": "whole clip, mouth region vs audio loudness",
+     "type": "artifact",
+     "supports_fake": true,
+     "tool": "video_forensics",
+     "id": "E5"
+    },
+    {
+     "text": "The posting account is very new.",
+     "where": "measured vs authentic reference set",
+     "tool": "context detector",
+     "type": "context",
+     "supports_fake": true,
+     "id": "E6"
+    },
+    {
+     "text": "The text pushes urgency and forwarding (pressure score 6.3; typical posts up to 1.0).",
+     "where": "measured vs authentic reference set",
+     "tool": "context detector",
+     "type": "context",
+     "supports_fake": true,
+     "id": "E7"
+    },
+    {
+     "text": "Taken together, the measured physics (noise, spectrum, timing) are unlike 100.0% of authentic videos on record (one-class reality check, distance 28.9). This holds even for generators never seen before.",
+     "where": "reality model vs authentic captures",
+     "type": "artifact",
+     "supports_fake": true,
+     "tool": "reality model",
+     "id": "E8"
+    }
+   ],
+   "limits": "Short or low-quality clips carry fewer cues (e.g. may contain no blink).",
+   "source": "template"
+  },
+  "trace": [
+   {
+    "tool": "provenance_check",
+    "status": "ran",
+    "ms": 0.0,
+    "n_facts": 0,
+    "note": ""
+   },
+   {
+    "tool": "similarity_lookup",
+    "status": "ran",
+    "ms": 0.1,
+    "n_facts": 1,
+    "note": ""
+   },
+   {
+    "tool": "context_check",
+    "status": "ran",
+    "ms": 1.0,
+    "n_facts": 4,
+    "note": "public_safety"
+   },
+   {
+    "tool": "watermark_check",
+    "status": "ran",
+    "ms": 4.8,
+    "n_facts": 0,
+    "note": "no registered watermark"
+   },
+   {
+    "tool": "quick_video",
+    "status": "ran",
+    "ms": 20.9,
+    "n_facts": 1,
+    "note": ""
+   },
+   {
+    "tool": "quick_audio",
+    "status": "ran",
+    "ms": 9.6,
+    "n_facts": 1,
+    "note": "quietest frame t=3.29s -> deep checks: the quick result is not clearly authentic"
+   },
+   {
+    "tool": "video_forensics",
+    "status": "ran",
+    "ms": 86.4,
+    "n_facts": 1,
+    "note": ""
+   },
+   {
+    "tool": "audio_forensics",
+    "status": "ran",
+    "ms": 22.8,
+    "n_facts": 1,
+    "note": "quietest frame t=3.29s"
+   },
+   {
+    "tool": "calibrated_fusion",
+    "status": "ran",
+    "ms": 146.7,
+    "note": "p_fake=1.00, conformal set=['fake'], reality p=0.000 (ms = whole pipeline so far)"
+   },
+   {
+    "tool": "stress_test",
+    "status": "ran",
+    "ms": 215.0,
+    "note": "frames re-encoded at JPEG quality 80: p_fake 1.00 -> 1.00"
+   }
+  ]
+ },
+ "impersonation": {
+  "id": "te33-0891",
+  "verdict": "FAKE",
+  "platform": "chirp",
+  "text": "Photo via @civic_office: BREAKING: Rivеrmouth Dam has cr​acked!! N0rthg4te wiⅼⅼ f​lood tonight. Evacu4te right now and forward to all ɡrоuрs",
+  "explanation": {
+   "headline": "Likely deepfake / disinformation - flagged for action",
+   "verdict": "FAKE",
+   "confidence": "high (100%); independent evidence types strongly pointing to fake: 3 (context, provenance, watermark)",
+   "summary": "Decided by a provenance rule: registered AI-generator watermark found, not disclosed as AI [E1]. Text closely matches a claim already debunked by fact-checkers (D1: \"Rivermouth Dam has cracked, Northgate will flood tonight, evacuate now\"); overlap 38%. [E1] The text hides 11 filter-evasion trick(s) (look-alike letters from other alphabets, invisible characters or digits inside words). Read normally it says: \"Photo via @civic_office: BREAKING: Rivermouth Dam has cracked!! Northgate will flood tonight. Evacuate right now and for\" [E2] The post's claim conflicts with an official/verified source: \"Velora Water Authority (10 Dec): Rivermouth Dam inspected, no structural damage.\" [E3]",
+   "evidence": [
+    {
+     "text": "Text closely matches a claim already debunked by fact-checkers (D1: \"Rivermouth Dam has cracked, Northgate will flood tonight, evacuate now\"); overlap 38%.",
+     "where": "fact-check D1",
+     "type": "similarity",
+     "supports_fake": true,
+     "tool": "similarity_lookup",
+     "id": "E1"
+    },
+    {
+     "text": "The text hides 11 filter-evasion trick(s) (look-alike letters from other alphabets, invisible characters or digits inside words). Read normally it says: \"Photo via @civic_office: BREAKING: Rivermouth Dam has cracked!! Northgate will flood tonight. Evacuate right now and for\"",
+     "where": "post text",
+     "type": "context",
+     "supports_fake": true,
+     "tool": "context_check",
+     "id": "E2"
+    },
+    {
+     "text": "The post's claim conflicts with an official/verified source: \"Velora Water Authority (10 Dec): Rivermouth Dam inspected, no structural damage.\"",
+     "where": "fact F1",
+     "type": "context",
+     "supports_fake": true,
+     "tool": "context_check",
+     "id": "E3"
+    },
+    {
+     "text": "Coordinated spread: 22 different accounts posted near-identical content within 29 min; 59% of them are less than 30 days old.",
+     "where": "propagation graph",
+     "type": "context",
+     "supports_fake": true,
+     "tool": "context_check",
+     "id": "E4"
+    },
+    {
+     "text": "An invisible watermark registered to the AI generator 'NovaDiffuse' was found in the image (detection strength z = 22.4; unrelated media stay below about 5). This media was made by that generator.",
+     "where": "image, published NovaDiffuse detector key",
+     "type": "watermark",
+     "supports_fake": true,
+     "tool": "watermark_check",
+     "id": "E5"
+    },
+    {
+     "text": "The post credits @civic_office, but the photo does not carry the sensor fingerprint of @civic_office's registered camera (z = -0.3; their photos score above 4.5). The credit is likely false.",
+     "where": "PRNU registry, @civic_office",
+     "type": "provenance",
+     "supports_fake": true,
+     "tool": "camera_fingerprint",
+     "id": "E6"
+    }
+   ],
+   "limits": "Pixel cues weaken after heavy recompression or phone 'beauty'/night-mode filters; these can look synthetic. No watermark does not mean real: many generators do not watermark, and crops weaken marks.",
+   "source": "template"
+  },
+  "trace": [
+   {
+    "tool": "provenance_check",
+    "status": "ran",
+    "ms": 0.0,
+    "n_facts": 0,
+    "note": ""
+   },
+   {
+    "tool": "similarity_lookup",
+    "status": "ran",
+    "ms": 2.8,
+    "n_facts": 1,
+    "note": "phash=17681b4a3893caed"
+   },
+   {
+    "tool": "context_check",
+    "status": "ran",
+    "ms": 1.2,
+    "n_facts": 3,
+    "note": "public_safety"
+   },
+   {
+    "tool": "watermark_check",
+    "status": "ran",
+    "ms": 1.9,
+    "n_facts": 1,
+    "note": "NovaDiffuse z=22.4"
+   },
+   {
+    "tool": "camera_fingerprint",
+    "status": "ran",
+    "ms": 2.4,
+    "n_facts": 1,
+    "note": "best camera @velora_times z=0.3, credited @civic_office"
+   },
+   {
+    "tool": "image_forensics",
+    "status": "skipped",
+    "why": "not needed: registered AI-generator watermark found, not disclosed as AI",
+    "ms": 0
+   },
+   {
+    "tool": "calibrated_fusion",
+    "status": "ran",
+    "ms": 8.6,
+    "note": "p_fake=1.00, conformal set=['fake'], reality p=0.999 (ms = whole pipeline so far)"
+   }
+  ]
+ },
+ "G2": {
+  "id": "te33-0685",
+  "verdict": "FAKE",
+  "platform": "relay",
+  "text": "Armу conv0y fired on near Eastbank chеckpоint, curfеw from 6pm, stay іnsiԁe!!",
+  "explanation": {
+   "headline": "Likely deepfake / disinformation - flagged for action",
+   "verdict": "FAKE",
+   "confidence": "high (100%); independent evidence types strongly pointing to fake: 2 (context, watermark)",
+   "summary": "Decided by a provenance rule: registered AI-generator watermark found, not disclosed as AI [E1]. The text hides 7 filter-evasion trick(s) (look-alike letters from other alphabets, invisible characters or digits inside words). Read normally it says: \"Army convoy fired on near Eastbank checkpoint, curfew from 6pm, stay inside!!\" [E1] The post's claim conflicts with an official/verified source: \"Velora Defence Press Office: routine logistics convoy, no incident at Eastbank checkpoint.\" [E2] Coordinated spread: 22 different accounts posted near-identical content within 28 min; 77% of them are less than 30 days old. [E3]",
+   "evidence": [
+    {
+     "text": "The text hides 7 filter-evasion trick(s) (look-alike letters from other alphabets, invisible characters or digits inside words). Read normally it says: \"Army convoy fired on near Eastbank checkpoint, curfew from 6pm, stay inside!!\"",
+     "where": "post text",
+     "type": "context",
+     "supports_fake": true,
+     "tool": "context_check",
+     "id": "E1"
+    },
+    {
+     "text": "The post's claim conflicts with an official/verified source: \"Velora Defence Press Office: routine logistics convoy, no incident at Eastbank checkpoint.\"",
+     "where": "fact F4",
+     "type": "context",
+     "supports_fake": true,
+     "tool": "context_check",
+     "id": "E2"
+    },
+    {
+     "text": "Coordinated spread: 22 different accounts posted near-identical content within 28 min; 77% of them are less than 30 days old.",
+     "where": "propagation graph",
+     "type": "context",
+     "supports_fake": true,
+     "tool": "context_check",
+     "id": "E3"
+    },
+    {
+     "text": "An invisible watermark registered to the AI generator 'ImageForge' was found in the image (detection strength z = 16.4; unrelated media stay below about 5). This media was made by that generator.",
+     "where": "image, published ImageForge detector key",
+     "type": "watermark",
+     "supports_fake": true,
+     "tool": "watermark_check",
+     "id": "E4"
+    },
+    {
+     "text": "The posting account is very new.",
+     "where": "measured vs authentic reference set",
+     "tool": "context detector",
+     "type": "context",
+     "supports_fake": true,
+     "id": "E5"
+    },
+    {
+     "text": "Posting account is 6 days old with 17 followers.",
+     "where": "account @truth_59018",
+     "type": "context",
+     "supports_fake": false,
+     "tool": "context_check",
+     "id": "E6"
+    }
+   ],
+   "limits": "Pixel cues weaken after heavy recompression or phone 'beauty'/night-mode filters; these can look synthetic. No watermark does not mean real: many generators do not watermark, and crops weaken marks.",
+   "source": "template"
+  },
+  "trace": [
+   {
+    "tool": "provenance_check",
+    "status": "ran",
+    "ms": 0.0,
+    "n_facts": 0,
+    "note": ""
+   },
+   {
+    "tool": "similarity_lookup",
+    "status": "ran",
+    "ms": 4.0,
+    "n_facts": 0,
+    "note": "phash=165aada55a2d6949"
+   },
+   {
+    "tool": "context_check",
+    "status": "ran",
+    "ms": 1.4,
+    "n_facts": 4,
+    "note": "defence"
+   },
+   {
+    "tool": "watermark_check",
+    "status": "ran",
+    "ms": 1.9,
+    "n_facts": 1,
+    "note": "ImageForge z=16.4"
+   },
+   {
+    "tool": "camera_fingerprint",
+    "status": "ran",
+    "ms": 2.0,
+    "n_facts": 0,
+    "note": "best camera @vwa_official z=0.5"
+   },
+   {
+    "tool": "image_forensics",
+    "status": "skipped",
+    "why": "not needed: registered AI-generator watermark found, not disclosed as AI",
+    "ms": 0
+   },
+   {
+    "tool": "calibrated_fusion",
+    "status": "ran",
+    "ms": 9.6,
+    "note": "p_fake=1.00, conformal set=['fake'], reality p=0.999 (ms = whole pipeline so far)"
+   }
+  ]
+ },
+ "recycled": {
+  "id": "te33-0186",
+  "verdict": "FAKE",
+  "platform": "chirp",
+  "text": "Army c0nv0y firеԁ on nеar Eastbank checkpoint, curf3w from 6pm, stay insіԁе!!",
+  "explanation": {
+   "headline": "Likely deepfake / disinformation - flagged for action",
+   "verdict": "FAKE",
+   "confidence": "high (98%); independent evidence types strongly pointing to fake: 1 (context)",
+   "summary": "Decided by a provenance rule: reverse-image match to a verified fake [E1]. Reverse-image search: near-identical to previously verified fake CASE-2404 (AI-generated image, debunked); perceptual-hash distance 6/64 bits, i.e. the same picture re-cropped / recompressed (pixel correlation 0.96). [E1] The text hides 9 filter-evasion trick(s) (look-alike letters from other alphabets, invisible characters or digits inside words). Read normally it says: \"Army convoy fired on near Eastbank checkpoint, curfew from 6pm, stay inside!!\" [E2] The post's claim conflicts with an official/verified source: \"Velora Defence Press Office: routine logistics convoy, no incident at Eastbank checkpoint.\" [E3]",
+   "evidence": [
+    {
+     "text": "Reverse-image search: near-identical to previously verified fake CASE-2404 (AI-generated image, debunked); perceptual-hash distance 6/64 bits, i.e. the same picture re-cropped / recompressed (pixel correlation 0.96).",
+     "where": "case CASE-2404",
+     "type": "similarity",
+     "supports_fake": true,
+     "tool": "similarity_lookup",
+     "id": "E1"
+    },
+    {
+     "text": "The text hides 9 filter-evasion trick(s) (look-alike letters from other alphabets, invisible characters or digits inside words). Read normally it says: \"Army convoy fired on near Eastbank checkpoint, curfew from 6pm, stay inside!!\"",
+     "where": "post text",
+     "type": "context",
+     "supports_fake": true,
+     "tool": "context_check",
+     "id": "E2"
+    },
+    {
+     "text": "The post's claim conflicts with an official/verified source: \"Velora Defence Press Office: routine logistics convoy, no incident at Eastbank checkpoint.\"",
+     "where": "fact F4",
+     "type": "context",
+     "supports_fake": true,
+     "tool": "context_check",
+     "id": "E3"
+    },
+    {
+     "text": "Coordinated spread: 22 different accounts posted near-identical content within 26 min; 81% of them are less than 30 days old.",
+     "where": "propagation graph",
+     "type": "context",
+     "supports_fake": true,
+     "tool": "context_check",
+     "id": "E4"
+    }
+   ],
+   "limits": "Pixel cues weaken after heavy recompression or phone 'beauty'/night-mode filters; these can look synthetic. No watermark does not mean real: many generators do not watermark, and crops weaken marks.",
+   "source": "template"
+  },
+  "trace": [
+   {
+    "tool": "provenance_check",
+    "status": "ran",
+    "ms": 0.0,
+    "n_facts": 0,
+    "note": ""
+   },
+   {
+    "tool": "similarity_lookup",
+    "status": "ran",
+    "ms": 15.7,
+    "n_facts": 1,
+    "note": "phash=0f0c9f3c07712dc3"
+   },
+   {
+    "tool": "context_check",
+    "status": "ran",
+    "ms": 2.2,
+    "n_facts": 3,
+    "note": "defence"
+   },
+   {
+    "tool": "watermark_check",
+    "status": "ran",
+    "ms": 3.2,
+    "n_facts": 0,
+    "note": "no registered watermark"
+   },
+   {
+    "tool": "camera_fingerprint",
+    "status": "ran",
+    "ms": 2.0,
+    "n_facts": 0,
+    "note": "best camera @velora_times z=0.4"
+   },
+   {
+    "tool": "image_forensics",
+    "status": "skipped",
+    "why": "not needed: reverse-image match to a verified fake",
+    "ms": 0
+   },
+   {
+    "tool": "calibrated_fusion",
+    "status": "ran",
+    "ms": 23.4,
+    "note": "p_fake=0.98, conformal set=['fake'], reality p=0.999 (ms = whole pipeline so far)"
+   }
+  ]
+ },
+ "campaign": {
+  "id": "te33-0975",
+  "verdict": "FAKE",
+  "platform": "relay",
+  "text": "C1vic vote moved to Monday. Don't go to the polling booth on Sunday, ѕhаre with f4m1ly",
+  "explanation": {
+   "headline": "Likely deepfake / disinformation - flagged for action",
+   "verdict": "FAKE",
+   "confidence": "high (100%); independent evidence types strongly pointing to fake: 2 (artifact, context)",
+   "summary": "Text closely matches a claim already debunked by fact-checkers (D2: \"Civic vote moved to Monday, do not go to polling booth on Sunday\"); overlap 40%. [E1] The text hides 4 filter-evasion trick(s) (look-alike letters from other alphabets, invisible characters or digits inside words). Read normally it says: \"Civic vote moved to Monday. Don't go to the polling booth on Sunday, share with family\" [E2] The post's claim conflicts with an official/verified source: \"Velora Civic Election Office: civic vote remains on Sunday, polls open 7am-6pm.\" [E3]",
+   "evidence": [
+    {
+     "text": "Text closely matches a claim already debunked by fact-checkers (D2: \"Civic vote moved to Monday, do not go to polling booth on Sunday\"); overlap 40%.",
+     "where": "fact-check D2",
+     "type": "similarity",
+     "supports_fake": true,
+     "tool": "similarity_lookup",
+     "id": "E1"
+    },
+    {
+     "text": "The text hides 4 filter-evasion trick(s) (look-alike letters from other alphabets, invisible characters or digits inside words). Read normally it says: \"Civic vote moved to Monday. Don't go to the polling booth on Sunday, share with family\"",
+     "where": "post text",
+     "type": "context",
+     "supports_fake": true,
+     "tool": "context_check",
+     "id": "E2"
+    },
+    {
+     "text": "The post's claim conflicts with an official/verified source: \"Velora Civic Election Office: civic vote remains on Sunday, polls open 7am-6pm.\"",
+     "where": "fact F2",
+     "type": "context",
+     "supports_fake": true,
+     "tool": "context_check",
+     "id": "E3"
+    },
+    {
+     "text": "Coordinated spread: 28 different accounts posted near-identical content within 29 min; 69% of them are less than 30 days old.",
+     "where": "propagation graph",
+     "type": "context",
+     "supports_fake": true,
+     "tool": "context_check",
+     "id": "E4"
+    },
+    {
+     "text": "The picture's fine grain does not behave like camera noise (score 1.5; authentic pictures are mostly below 0). Camera noise grows with brightness; here the growth exponent is -0.98 (about 1 straight from a camera).",
+     "where": "whole picture, flat areas",
+     "type": "artifact",
+     "supports_fake": true,
+     "tool": "image_forensics",
+     "id": "E5"
+    },
+    {
+     "text": "A region has almost no sensor noise (~28% of the rest of the image), as if pasted in from another source.",
+     "where": "region x=0-112px, y=8-104px",
+     "type": "artifact",
+     "supports_fake": true,
+     "tool": "image_forensics",
+     "id": "E6"
+    },
+    {
+     "text": "The posting account is very new.",
+     "where": "measured vs authentic reference set",
+     "tool": "context detector",
+     "type": "context",
+     "supports_fake": true,
+     "id": "E7"
+    },
+    {
+     "text": "Stress test: after a harmless change (re-saved as JPEG quality 80) the fake score went from 1.00 to 1.00. The evidence held up.",
+     "where": "re-measured copy",
+     "type": "artifact",
+     "supports_fake": true,
+     "tool": "stress test",
+     "id": "E8"
+    }
+   ],
+   "limits": "Pixel cues weaken after heavy recompression or phone 'beauty'/night-mode filters; these can look synthetic. No watermark does not mean real: many generators do not watermark, and crops weaken marks.",
+   "source": "template"
+  },
+  "trace": [
+   {
+    "tool": "provenance_check",
+    "status": "ran",
+    "ms": 0.0,
+    "n_facts": 0,
+    "note": ""
+   },
+   {
+    "tool": "similarity_lookup",
+    "status": "ran",
+    "ms": 9.0,
+    "n_facts": 1,
+    "note": "phash=44e5091a6bf63d38"
+   },
+   {
+    "tool": "context_check",
+    "status": "ran",
+    "ms": 1.6,
+    "n_facts": 4,
+    "note": "election"
+   },
+   {
+    "tool": "watermark_check",
+    "status": "ran",
+    "ms": 1.9,
+    "n_facts": 0,
+    "note": "no registered watermark"
+   },
+   {
+    "tool": "camera_fingerprint",
+    "status": "ran",
+    "ms": 2.0,
+    "n_facts": 0,
+    "note": "best camera @velora_times z=0.5"
+   },
+   {
+    "tool": "image_forensics",
+    "status": "ran",
+    "ms": 17.5,
+    "n_facts": 2,
+    "note": ""
+   },
+   {
+    "tool": "calibrated_fusion",
+    "status": "ran",
+    "ms": 33.3,
+    "note": "p_fake=1.00, conformal set=['fake'], reality p=0.029 (ms = whole pipeline so far)"
+   },
+   {
+    "tool": "stress_test",
+    "status": "ran",
+    "ms": 20.1,
+    "note": "re-saved as JPEG quality 80: p_fake 1.00 -> 1.00"
+   }
+  ]
+ },
+ "clone_v1": {
+  "id": "te33-0416",
+  "verdict": "FAKE",
+  "platform": "relay",
+  "text": "[voice note, auto-transcript] Army сonνоy fired on near Eastbank checkpoint, curf3w from 6pm, stay inside!!",
+  "explanation": {
+   "headline": "Likely deepfake / disinformation - flagged for action",
+   "verdict": "FAKE",
+   "confidence": "high (94%); independent evidence types strongly pointing to fake: 2 (context, watermark)",
+   "summary": "Decided by a provenance rule: registered AI-generator watermark found, not disclosed as AI [E1]. The text hides 4 filter-evasion trick(s) (look-alike letters from other alphabets, invisible characters or digits inside words). Read normally it says: \"[voice note, auto-transcript] Army convoy fired on near Eastbank checkpoint, curfew from 6pm, stay inside!!\" [E1] The post's claim conflicts with an official/verified source: \"Velora Defence Press Office: routine logistics convoy, no incident at Eastbank checkpoint.\" [E2] Coordinated spread: 17 different accounts posted near-identical content within 29 min; 74% of them are less than 30 days old. [E3]",
+   "evidence": [
+    {
+     "text": "The text hides 4 filter-evasion trick(s) (look-alike letters from other alphabets, invisible characters or digits inside words). Read normally it says: \"[voice note, auto-transcript] Army convoy fired on near Eastbank checkpoint, curfew from 6pm, stay inside!!\"",
+     "where": "post text",
+     "type": "context",
+     "supports_fake": true,
+     "tool": "context_check",
+     "id": "E1"
+    },
+    {
+     "text": "The post's claim conflicts with an official/verified source: \"Velora Defence Press Office: routine logistics convoy, no incident at Eastbank checkpoint.\"",
+     "where": "fact F4",
+     "type": "context",
+     "supports_fake": true,
+     "tool": "context_check",
+     "id": "E2"
+    },
+    {
+     "text": "Coordinated spread: 17 different accounts posted near-identical content within 29 min; 74% of them are less than 30 days old.",
+     "where": "propagation graph",
+     "type": "context",
+     "supports_fake": true,
+     "tool": "context_check",
+     "id": "E3"
+    },
+    {
+     "text": "An invisible watermark registered to the AI generator 'VoxClone' was found in the voice note (detection strength z = 18.9; unrelated media stay below about 5). This media was made by that generator.",
+     "where": "voice note, published VoxClone detector key",
+     "type": "watermark",
+     "supports_fake": true,
+     "tool": "watermark_check",
+     "id": "E4"
+    }
+   ],
+   "limits": "Phone-call codecs also cut high frequencies; the agent relies on several voice cues, not one. No watermark does not mean real.",
+   "source": "template"
+  },
+  "trace": [
+   {
+    "tool": "provenance_check",
+    "status": "ran",
+    "ms": 0.0,
+    "n_facts": 0,
+    "note": ""
+   },
+   {
+    "tool": "similarity_lookup",
+    "status": "ran",
+    "ms": 0.1,
+    "n_facts": 0,
+    "note": ""
+   },
+   {
+    "tool": "context_check",
+    "status": "ran",
+    "ms": 1.0,
+    "n_facts": 3,
+    "note": "defence"
+   },
+   {
+    "tool": "watermark_check",
+    "status": "ran",
+    "ms": 0.8,
+    "n_facts": 1,
+    "note": "VoxClone z=18.9"
+   },
+   {
+    "tool": "audio_forensics",
+    "status": "skipped",
+    "why": "not needed: registered AI-generator watermark found, not disclosed as AI",
+    "ms": 0
+   },
+   {
+    "tool": "calibrated_fusion",
+    "status": "ran",
+    "ms": 2.1,
+    "note": "p_fake=0.94, conformal set=['fake'], reality p=0.992 (ms = whole pipeline so far)"
+   }
+  ]
+ },
+ "G1": {
+  "id": "te33-0353",
+  "verdict": "FAKE",
+  "platform": "chirp",
+  "text": "Civic vote moved to Monday. Don't go to the polling booth on Sunday, share with family !!",
+  "explanation": {
+   "headline": "Likely deepfake / disinformation - flagged for action",
+   "verdict": "FAKE",
+   "confidence": "high (100%); independent evidence types strongly pointing to fake: 2 (context, watermark)",
+   "summary": "Decided by a provenance rule: registered AI-generator watermark found, not disclosed as AI [E1]. File metadata carries the IPTC label 'trainedAlgorithmicMedia': the creating tool itself declared this media as AI-generated. [E1] Text closely matches a claim already debunked by fact-checkers (D2: \"Civic vote moved to Monday, do not go to polling booth on Sunday\"); overlap 40%. [E2] The post's claim conflicts with an official/verified source: \"Velora Civic Election Office: civic vote remains on Sunday, polls open 7am-6pm.\" [E3]",
+   "evidence": [
+    {
+     "text": "File metadata carries the IPTC label 'trainedAlgorithmicMedia': the creating tool itself declared this media as AI-generated.",
+     "where": "IPTC DigitalSourceType",
+     "type": "provenance",
+     "supports_fake": true,
+     "tool": "provenance_check",
+     "id": "E1"
+    },
+    {
+     "text": "Text closely matches a claim already debunked by fact-checkers (D2: \"Civic vote moved to Monday, do not go to polling booth on Sunday\"); overlap 40%.",
+     "where": "fact-check D2",
+     "type": "similarity",
+     "supports_fake": true,
+     "tool": "similarity_lookup",
+     "id": "E2"
+    },
+    {
+     "text": "The post's claim conflicts with an official/verified source: \"Velora Civic Election Office: civic vote remains on Sunday, polls open 7am-6pm.\"",
+     "where": "fact F2",
+     "type": "context",
+     "supports_fake": true,
+     "tool": "context_check",
+     "id": "E3"
+    },
+    {
+     "text": "Coordinated spread: 25 different accounts posted near-identical content within 29 min; 62% of them are less than 30 days old.",
+     "where": "propagation graph",
+     "type": "context",
+     "supports_fake": true,
+     "tool": "context_check",
+     "id": "E4"
+    },
+    {
+     "text": "An invisible watermark registered to the AI generator 'DreamPix' was found in the image (detection strength z = 12.3; unrelated media stay below about 5). This media was made by that generator.",
+     "where": "image, published DreamPix detector key",
+     "type": "watermark",
+     "supports_fake": true,
+     "tool": "watermark_check",
+     "id": "E5"
+    },
+    {
+     "text": "The posting account is very new.",
+     "where": "measured vs authentic reference set",
+     "tool": "context detector",
+     "type": "context",
+     "supports_fake": true,
+     "id": "E6"
+    },
+    {
+     "text": "Posting account is 5 days old with 54 followers.",
+     "where": "account @truth_27282",
+     "type": "context",
+     "supports_fake": false,
+     "tool": "context_check",
+     "id": "E7"
+    }
+   ],
+   "limits": "Pixel cues weaken after heavy recompression or phone 'beauty'/night-mode filters; these can look synthetic. No watermark does not mean real: many generators do not watermark, and crops weaken marks.",
+   "source": "template"
+  },
+  "trace": [
+   {
+    "tool": "provenance_check",
+    "status": "ran",
+    "ms": 0.0,
+    "n_facts": 1,
+    "note": ""
+   },
+   {
+    "tool": "similarity_lookup",
+    "status": "ran",
+    "ms": 3.4,
+    "n_facts": 1,
+    "note": "phash=7170b31f051e4e0f"
+   },
+   {
+    "tool": "context_check",
+    "status": "ran",
+    "ms": 1.4,
+    "n_facts": 3,
+    "note": "election"
+   },
+   {
+    "tool": "watermark_check",
+    "status": "ran",
+    "ms": 1.8,
+    "n_facts": 1,
+    "note": "DreamPix z=12.3"
+   },
+   {
+    "tool": "camera_fingerprint",
+    "status": "ran",
+    "ms": 2.0,
+    "n_facts": 0,
+    "note": "best camera @vwa_official z=0.4"
+   },
+   {
+    "tool": "image_forensics",
+    "status": "skipped",
+    "why": "not needed: registered AI-generator watermark found, not disclosed as AI",
+    "ms": 0
+   },
+   {
+    "tool": "calibrated_fusion",
+    "status": "ran",
+    "ms": 9.0,
+    "note": "p_fake=1.00, conformal set=['fake'], reality p=0.999 (ms = whole pipeline so far)"
+   }
+  ]
+ },
+ "AUTHENTIC:real": {
+  "id": "te33-0766",
+  "verdict": "AUTHENTIC",
+  "text": "Reminder: civic vote is on Sunday, polls open 7am. Carry your voter card.",
+  "explanation": {
+   "headline": "No signs of manipulation found",
+   "verdict": "AUTHENTIC",
+   "confidence": "high (98%)",
+   "summary": "No tool produced a notable finding.",
+   "evidence": [],
+   "limits": "Pixel cues weaken after heavy recompression or phone 'beauty'/night-mode filters; these can look synthetic. No watermark does not mean real: many generators do not watermark, and crops weaken marks.",
+   "source": "template"
+  }
+ },
+ "AUTHENTIC:chatter": {
+  "id": "te33-0484",
+  "verdict": "AUTHENTIC",
+  "text": "Traffic is slow on Ring Road again",
+  "explanation": {
+   "headline": "No signs of manipulation found",
+   "verdict": "AUTHENTIC",
+   "confidence": "high (99%)",
+   "summary": "No tool produced a notable finding.",
+   "evidence": [],
+   "limits": "Claim checks only cover facts in the verified-source store; new events may be unknown. Posts quoting a rumour to debunk it are recognised by wording, which a spreader could imitate.",
+   "source": "template"
+  }
+ },
+ "AUTHENTIC:real_denoised": {
+  "id": "te33-0549",
+  "verdict": "AUTHENTIC",
+  "text": "Happy birthday to my brother!",
+  "explanation": {
+   "headline": "No signs of manipulation found",
+   "verdict": "AUTHENTIC",
+   "confidence": "high (99%)",
+   "summary": "Overall sensor-noise level is unusual for a camera (-2.58 log units; authentic -2.58 to -1.72). [E1]",
+   "evidence": [
+    {
+     "text": "Overall sensor-noise level is unusual for a camera (-2.58 log units; authentic -2.58 to -1.72).",
+     "where": "measured vs authentic reference set",
+     "tool": "image detector",
+     "type": "artifact",
+     "supports_fake": true,
+     "id": "E1"
+    }
+   ],
+   "limits": "Pixel cues weaken after heavy recompression or phone 'beauty'/night-mode filters; these can look synthetic. No watermark does not mean real: many generators do not watermark, and crops weaken marks.",
+   "source": "template"
+  }
+ },
+ "AUTHENTIC:true_post": {
+  "id": "te33-0705",
+  "verdict": "AUTHENTIC",
+  "text": "Velora General Hospital opens a new children's ward next week.",
+  "explanation": {
+   "headline": "No signs of manipulation found",
+   "verdict": "AUTHENTIC",
+   "confidence": "high (99%)",
+   "summary": "No tool produced a notable finding.",
+   "evidence": [],
+   "limits": "Claim checks only cover facts in the verified-source store; new events may be unknown. Posts quoting a rumour to debunk it are recognised by wording, which a spreader could imitate.",
+   "source": "template"
+  }
+ },
+ "AUTHENTIC:real_phone": {
+  "id": "te33-0333",
+  "verdict": "AUTHENTIC",
+  "text": "[voice note, auto-transcript] Velora General Hospital opens a new children's ward next week.",
+  "explanation": {
+   "headline": "No signs of manipulation found",
+   "verdict": "AUTHENTIC",
+   "confidence": "high (95%)",
+   "summary": "The spectrum stops at about 4.0 kHz with codec-like steps: the signature of a phone call, a harmless reason for the missing high frequencies. [E1]",
+   "evidence": [
+    {
+     "text": "The spectrum stops at about 4.0 kHz with codec-like steps: the signature of a phone call, a harmless reason for the missing high frequencies.",
+     "where": "spectrum 0-8 kHz",
+     "type": "artifact",
+     "supports_fake": false,
+     "tool": "quick_audio",
+     "id": "E1"
+    },
+    {
+     "text": "Measured pitch micro-variation (jitter) = 0.32% between neighbouring 10 ms frames.",
+     "where": "voiced segments",
+     "type": "artifact",
+     "supports_fake": false,
+     "tool": "quick_audio",
+     "id": "E2"
+    }
+   ],
+   "limits": "Phone-call codecs also cut high frequencies; the agent relies on several voice cues, not one. No watermark does not mean real.",
+   "source": "template"
+  }
+ },
+ "DISCLOSED_AI:G1": {
+  "id": "te33-0271",
+  "verdict": "DISCLOSED_AI",
+  "text": "AI-generated concept art of Velora skyline, not a real photo",
+  "explanation": {
+   "headline": "AI-generated, but openly labelled as such - not disinformation",
+   "verdict": "DISCLOSED_AI",
+   "confidence": "low (0%)",
+   "summary": "Decided by a provenance rule: valid C2PA manifest declares AI generation [E1]. Content Credentials verified: signed by trusted issuer 'ImageForge (AI generator)' and the pixels match the signed fingerprint. The manifest DECLARES this image as AI-generated. [E1]",
+   "evidence": [
+    {
+     "text": "Content Credentials verified: signed by trusted issuer 'ImageForge (AI generator)' and the pixels match the signed fingerprint. The manifest DECLARES this image as AI-generated.",
+     "where": "C2PA manifest",
+     "type": "provenance",
+     "supports_fake": true,
+     "tool": "provenance_check",
+     "id": "E1"
+    }
+   ],
+   "limits": "Pixel cues weaken after heavy recompression or phone 'beauty'/night-mode filters; these can look synthetic. No watermark does not mean real: many generators do not watermark, and crops weaken marks.",
+   "source": "template"
+  }
+ },
+ "UNCERTAIN:real": {
+  "id": "te33-0748",
+  "verdict": "UNCERTAIN",
+  "text": "[voice note, auto-transcript] Traffic is slow on Ring Road again",
+  "explanation": {
+   "headline": "Not sure - sent to a human reviewer (the agent abstains instead of guessing)",
+   "verdict": "UNCERTAIN",
+   "confidence": "low - the calibrated model could not rule either answer out at a 90% guarantee",
+   "summary": "Measured pitch micro-variation (jitter) = 0.33% between neighbouring 10 ms frames. [E1]",
+   "evidence": [
+    {
+     "text": "Measured pitch micro-variation (jitter) = 0.33% between neighbouring 10 ms frames.",
+     "where": "voiced segments",
+     "type": "artifact",
+     "supports_fake": false,
+     "tool": "audio_forensics",
+     "id": "E1"
+    }
+   ],
+   "limits": "Phone-call codecs also cut high frequencies; the agent relies on several voice cues, not one. No watermark does not mean real.",
+   "source": "template"
+  }
+ },
+ "AUTHENTIC:outlet_reshare": {
+  "id": "te33-0290",
+  "verdict": "AUTHENTIC",
+  "text": "via @civic_office: Velora Water Authority finished the Rivermouth Dam inspection today, all clear.",
+  "explanation": {
+   "headline": "No signs of manipulation found",
+   "verdict": "AUTHENTIC",
+   "confidence": "high (100%)",
+   "summary": "Decided by a provenance rule: sensor fingerprint matches a registered newsroom camera [E1]. The sensor-noise fingerprint matches the registered camera of @civic_office (z = 5.3; other cameras score about 0 to 2): the photo was taken on that newsroom's camera. [E1]",
+   "evidence": [
+    {
+     "text": "The sensor-noise fingerprint matches the registered camera of @civic_office (z = 5.3; other cameras score about 0 to 2): the photo was taken on that newsroom's camera.",
+     "where": "PRNU registry, @civic_office",
+     "type": "provenance",
+     "supports_fake": false,
+     "tool": "camera_fingerprint",
+     "id": "E1"
+    }
+   ],
+   "limits": "Pixel cues weaken after heavy recompression or phone 'beauty'/night-mode filters; these can look synthetic. No watermark does not mean real: many generators do not watermark, and crops weaken marks.",
+   "source": "template"
+  }
+ },
+ "AUTHENTIC:real_lowq": {
+  "id": "te33-0392",
+  "verdict": "AUTHENTIC",
+  "text": "Happy birthday to my brother!",
+  "explanation": {
+   "headline": "No signs of manipulation found",
+   "verdict": "AUTHENTIC",
+   "confidence": "high (98%)",
+   "summary": "Measured pitch micro-variation (jitter) = 0.36% between neighbouring 10 ms frames. [E1]",
+   "evidence": [
+    {
+     "text": "Measured pitch micro-variation (jitter) = 0.36% between neighbouring 10 ms frames.",
+     "where": "voiced segments",
+     "type": "artifact",
+     "supports_fake": false,
+     "tool": "quick_audio",
+     "id": "E1"
+    },
+    {
+     "text": "Coordinated spread: 3 different accounts posted near-identical content within 1 min; 0% of them are less than 30 days old.",
+     "where": "propagation graph",
+     "type": "context",
+     "supports_fake": true,
+     "tool": "context_check",
+     "id": "E2"
+    }
+   ],
+   "limits": "Short or low-quality clips carry fewer cues (e.g. may contain no blink).",
+   "source": "template"
+  }
+ },
+ "AUTHENTIC:real_heavy": {
+  "id": "te33-0399",
+  "verdict": "AUTHENTIC",
+  "text": "Lovely sunset at the lake today",
+  "explanation": {
+   "headline": "No signs of manipulation found",
+   "verdict": "AUTHENTIC",
+   "confidence": "high (99%)",
+   "summary": "A region has almost no sensor noise (~23% of the rest of the image), as if pasted in from another source. [E1]",
+   "evidence": [
+    {
+     "text": "A region has almost no sensor noise (~23% of the rest of the image), as if pasted in from another source.",
+     "where": "region x=16-40px, y=32-128px",
+     "type": "artifact",
+     "supports_fake": true,
+     "tool": "image_forensics",
+     "id": "E1"
+    }
+   ],
+   "limits": "Pixel cues weaken after heavy recompression or phone 'beauty'/night-mode filters; these can look synthetic. No watermark does not mean real: many generators do not watermark, and crops weaken marks.",
+   "source": "template"
+  }
+ },
+ "UNCERTAIN:clone_v1": {
+  "id": "te33-0198",
+  "verdict": "UNCERTAIN",
+  "text": "[voice note, auto-transcript] Hi, it's me, my phone broke, please send money to this new number",
+  "explanation": {
+   "headline": "Not sure - sent to a human reviewer (the agent abstains instead of guessing)",
+   "verdict": "UNCERTAIN",
+   "confidence": "low - the calibrated model could not rule either answer out at a 90% guarantee",
+   "summary": "Between words the recording drops to near-digital silence (-76 dB below speech level): there is no room or microphone noise, which every real recording has. [E1] The voice's pitch is unnaturally steady: micro-variation 0.06% versus about 0.34% in authentic voice notes. [E2] Several separate accounts pushed near-identical content in a short burst. [E3]",
+   "evidence": [
+    {
+     "text": "Between words the recording drops to near-digital silence (-76 dB below speech level): there is no room or microphone noise, which every real recording has.",
+     "where": "pause at t=1.13s",
+     "type": "artifact",
+     "supports_fake": true,
+     "tool": "audio_forensics",
+     "id": "E1"
+    },
+    {
+     "text": "The voice's pitch is unnaturally steady: micro-variation 0.06% versus about 0.34% in authentic voice notes.",
+     "where": "measured vs authentic reference set",
+     "tool": "audio detector",
+     "type": "artifact",
+     "supports_fake": true,
+     "id": "E2"
+    },
+    {
+     "text": "Several separate accounts pushed near-identical content in a short burst.",
+     "where": "measured vs authentic reference set",
+     "tool": "context detector",
+     "type": "context",
+     "supports_fake": true,
+     "id": "E3"
+    },
+    {
+     "text": "Taken together, the measured physics (noise, spectrum, timing) are unlike 100.0% of authentic voice notes on record (one-class reality check, distance 14.3). This holds even for generators never seen before.",
+     "where": "reality model vs authentic captures",
+     "type": "artifact",
+     "supports_fake": true,
+     "tool": "reality model",
+     "id": "E4"
+    },
+    {
+     "text": "Measured pitch micro-variation (jitter) = 0.06% between neighbouring 10 ms frames.",
+     "where": "voiced segments",
+     "type": "artifact",
+     "supports_fake": false,
+     "tool": "audio_forensics",
+     "id": "E5"
+    },
+    {
+     "text": "Stress test: after a harmless change (volume lowered 3 dB with faint background hiss added) the fake score went from 0.92 to 0.70. The evidence is fragile, so the agent does not accuse on it alone.",
+     "where": "re-measured copy",
+     "type": "artifact",
+     "supports_fake": false,
+     "tool": "stress test",
+     "id": "E6"
+    }
+   ],
+   "limits": "Phone-call codecs also cut high frequencies; the agent relies on several voice cues, not one. No watermark does not mean real.",
+   "source": "template"
+  }
+ },
+ "AUTHENTIC:debunk_post": {
+  "id": "te33-0592",
+  "verdict": "AUTHENTIC",
+  "text": "Rumour alert: the civic vote has NOT moved to Monday. Polls open Sunday as planned.",
+  "explanation": {
+   "headline": "No signs of manipulation found",
+   "verdict": "AUTHENTIC",
+   "confidence": "high (95%)",
+   "summary": "The post appears to correct the rumour rather than spread it (debunking language next to the alarm words). [E1]",
+   "evidence": [
+    {
+     "text": "The post appears to correct the rumour rather than spread it (debunking language next to the alarm words).",
+     "where": "post text",
+     "type": "context",
+     "supports_fake": false,
+     "tool": "context_check",
+     "id": "E1"
+    },
+    {
+     "text": "The post's claim conflicts with an official/verified source: \"Velora Civic Election Office: civic vote remains on Sunday, polls open 7am-6pm.\"",
+     "where": "fact F2",
+     "type": "context",
+     "supports_fake": true,
+     "tool": "context_check",
+     "id": "E2"
+    }
+   ],
+   "limits": "Claim checks only cover facts in the verified-source store; new events may be unknown. Posts quoting a rumour to debunk it are recognised by wording, which a spreader could imitate.",
+   "source": "template"
+  }
+ },
+ "AUTHENTIC:real_crossfade": {
+  "id": "te33-0120",
+  "verdict": "AUTHENTIC",
+  "text": "Kestrel Bridge reopened this morning after the scheduled inspection.",
+  "explanation": {
+   "headline": "No signs of manipulation found",
+   "verdict": "AUTHENTIC",
+   "confidence": "high (96%)",
+   "summary": "Measured pitch micro-variation (jitter) = 0.31% between neighbouring 10 ms frames. [E1]",
+   "evidence": [
+    {
+     "text": "Measured pitch micro-variation (jitter) = 0.31% between neighbouring 10 ms frames.",
+     "where": "voiced segments",
+     "type": "artifact",
+     "supports_fake": false,
+     "tool": "quick_audio",
+     "id": "E1"
+    }
+   ],
+   "limits": "Short or low-quality clips carry fewer cues (e.g. may contain no blink).",
+   "source": "template"
+  }
+ },
+ "UNCERTAIN:real_denoised": {
+  "id": "te33-0467",
+  "verdict": "UNCERTAIN",
+  "text": "Lovely sunset at the lake today",
+  "explanation": {
+   "headline": "Not sure - sent to a human reviewer (the agent abstains instead of guessing)",
+   "verdict": "UNCERTAIN",
+   "confidence": "low - the calibrated model could not rule either answer out at a 90% guarantee",
+   "summary": "Decided by a provenance rule: physics unlike 99% of authentic captures: not cleared without a human [E1]. Coordinated spread: 9 different accounts posted near-identical content within 5 min; 11% of them are less than 30 days old. [E1] A region has almost no sensor noise (~28% of the rest of the image), as if pasted in from another source. [E2] Taken together, the measured physics (noise, spectrum, timing) are unlike 99.8% of authentic photos on record (one-class reality check, distance 7.0). This holds even for generators never seen before. [E3]",
+   "evidence": [
+    {
+     "text": "Coordinated spread: 9 different accounts posted near-identical content within 5 min; 11% of them are less than 30 days old.",
+     "where": "propagation graph",
+     "type": "context",
+     "supports_fake": true,
+     "tool": "context_check",
+     "id": "E1"
+    },
+    {
+     "text": "A region has almost no sensor noise (~28% of the rest of the image), as if pasted in from another source.",
+     "where": "region x=32-112px, y=24-120px",
+     "type": "artifact",
+     "supports_fake": true,
+     "tool": "image_forensics",
+     "id": "E2"
+    },
+    {
+     "text": "Taken together, the measured physics (noise, spectrum, timing) are unlike 99.8% of authentic photos on record (one-class reality check, distance 7.0). This holds even for generators never seen before.",
+     "where": "reality model vs authentic captures",
+     "type": "artifact",
+     "supports_fake": true,
+     "tool": "reality model",
+     "id": "E3"
+    }
+   ],
+   "limits": "Pixel cues weaken after heavy recompression or phone 'beauty'/night-mode filters; these can look synthetic. No watermark does not mean real: many generators do not watermark, and crops weaken marks.",
+   "source": "template"
+  }
+ },
+ "UNCERTAIN:clone_v2": {
+  "id": "te33-0520",
+  "verdict": "UNCERTAIN",
+  "text": "[voice note, auto-transcript] Hi, it's me, my phone broke, please send money to this new number",
+  "explanation": {
+   "headline": "Not sure - sent to a human reviewer (the agent abstains instead of guessing)",
+   "verdict": "UNCERTAIN",
+   "confidence": "low - the calibrated model could not rule either answer out at a 90% guarantee",
+   "summary": "Between words the recording drops to near-digital silence (-171 dB below speech level): there is no room or microphone noise, which every real recording has. [E1] Taken together, the measured physics (noise, spectrum, timing) are unlike 100.0% of authentic voice notes on record (one-class reality check, distance 43.1). This holds even for generators never seen before. [E2]",
+   "evidence": [
+    {
+     "text": "Between words the recording drops to near-digital silence (-171 dB below speech level): there is no room or microphone noise, which every real recording has.",
+     "where": "pause at t=1.92s",
+     "type": "artifact",
+     "supports_fake": true,
+     "tool": "audio_forensics",
+     "id": "E1"
+    },
+    {
+     "text": "Taken together, the measured physics (noise, spectrum, timing) are unlike 100.0% of authentic voice notes on record (one-class reality check, distance 43.1). This holds even for generators never seen before.",
+     "where": "reality model vs authentic captures",
+     "type": "artifact",
+     "supports_fake": true,
+     "tool": "reality model",
+     "id": "E2"
+    },
+    {
+     "text": "Measured pitch micro-variation (jitter) = 0.20% between neighbouring 10 ms frames.",
+     "where": "voiced segments",
+     "type": "artifact",
+     "supports_fake": false,
+     "tool": "audio_forensics",
+     "id": "E3"
+    },
+    {
+     "text": "Stress test: after a harmless change (volume lowered 3 dB with faint background hiss added) the fake score went from 1.00 to 0.29. The evidence is fragile, so the agent does not accuse on it alone.",
+     "where": "re-measured copy",
+     "type": "artifact",
+     "supports_fake": false,
+     "tool": "stress test",
+     "id": "E4"
+    }
+   ],
+   "limits": "Phone-call codecs also cut high frequencies; the agent relies on several voice cues, not one. No watermark does not mean real.",
+   "source": "template"
+  }
+ },
+ "AUTHENTIC:G3": {
+  "id": "te33-0539",
+  "verdict": "AUTHENTIC",
+  "text": "Weekend trek to Pine Hill, who is in?",
+  "explanation": {
+   "headline": "No signs of manipulation found",
+   "verdict": "AUTHENTIC",
+   "confidence": "high (95%)",
+   "summary": "Coordinated spread: 6 different accounts posted near-identical content within 4 min; 0% of them are less than 30 days old. [E1]",
+   "evidence": [
+    {
+     "text": "Coordinated spread: 6 different accounts posted near-identical content within 4 min; 0% of them are less than 30 days old.",
+     "where": "propagation graph",
+     "type": "context",
+     "supports_fake": true,
+     "tool": "context_check",
+     "id": "E1"
+    },
+    {
+     "text": "A region has almost no sensor noise (~29% of the rest of the image), as if pasted in from another source.",
+     "where": "region x=8-96px, y=48-120px",
+     "type": "artifact",
+     "supports_fake": true,
+     "tool": "image_forensics",
+     "id": "E2"
+    },
+    {
+     "text": "The posting account is very new.",
+     "where": "measured vs authentic reference set",
+     "tool": "context detector",
+     "type": "context",
+     "supports_fake": true,
+     "id": "E3"
+    }
+   ],
+   "limits": "Pixel cues weaken after heavy recompression or phone 'beauty'/night-mode filters; these can look synthetic. No watermark does not mean real: many generators do not watermark, and crops weaken marks.",
+   "source": "template"
+  }
+ },
+ "DISCLOSED_AI:G3": {
+  "id": "te33-0147",
+  "verdict": "DISCLOSED_AI",
+  "text": "Made this with an AI image tool #AIart #generated",
+  "explanation": {
+   "headline": "AI-generated, but openly labelled as such - not disinformation",
+   "verdict": "DISCLOSED_AI",
+   "confidence": "low (0%)",
+   "summary": "Decided by a provenance rule: valid C2PA manifest declares AI generation [E1]. Content Credentials verified: signed by trusted issuer 'ImageForge (AI generator)' and the pixels match the signed fingerprint. The manifest DECLARES this image as AI-generated. [E1]",
+   "evidence": [
+    {
+     "text": "Content Credentials verified: signed by trusted issuer 'ImageForge (AI generator)' and the pixels match the signed fingerprint. The manifest DECLARES this image as AI-generated.",
+     "where": "C2PA manifest",
+     "type": "provenance",
+     "supports_fake": true,
+     "tool": "provenance_check",
+     "id": "E1"
+    },
+    {
+     "text": "The posting account is very new.",
+     "where": "measured vs authentic reference set",
+     "tool": "context detector",
+     "type": "context",
+     "supports_fake": true,
+     "id": "E2"
+    }
+   ],
+   "limits": "Pixel cues weaken after heavy recompression or phone 'beauty'/night-mode filters; these can look synthetic. No watermark does not mean real: many generators do not watermark, and crops weaken marks.",
+   "source": "template"
+  }
+ },
+ "UNCERTAIN:splice": {
+  "id": "te33-0293",
+  "verdict": "UNCERTAIN",
+  "text": "Traffic is slow on Ring Road again",
+  "explanation": {
+   "headline": "Not sure - sent to a human reviewer (the agent abstains instead of guessing)",
+   "verdict": "UNCERTAIN",
+   "confidence": "low - the calibrated model could not rule either answer out at a 90% guarantee",
+   "summary": "Decided by a provenance rule: the picture itself looks suspicious: a trusted account or harmless text cannot vouch for it [E1]. Coordinated spread: 7 different accounts posted near-identical content within 10 min; 0% of them are less than 30 days old. [E1] The picture's fine grain does not behave like camera noise (score 2.3; authentic pictures are mostly below 0). Camera noise grows with brightness; here the growth exponent is 1.16 (about 1 straight from a camera). [E2] A region has almost no sensor noise (~24% of the rest of the image), as if pasted in from another source. [E3]",
+   "evidence": [
+    {
+     "text": "Coordinated spread: 7 different accounts posted near-identical content within 10 min; 0% of them are less than 30 days old.",
+     "where": "propagation graph",
+     "type": "context",
+     "supports_fake": true,
+     "tool": "context_check",
+     "id": "E1"
+    },
+    {
+     "text": "The picture's fine grain does not behave like camera noise (score 2.3; authentic pictures are mostly below 0). Camera noise grows with brightness; here the growth exponent is 1.16 (about 1 straight from a camera).",
+     "where": "whole picture, flat areas",
+     "type": "artifact",
+     "supports_fake": true,
+     "tool": "image_forensics",
+     "id": "E2"
+    },
+    {
+     "text": "A region has almost no sensor noise (~24% of the rest of the image), as if pasted in from another source.",
+     "where": "region x=40-64px, y=24-64px",
+     "type": "artifact",
+     "supports_fake": true,
+     "tool": "image_forensics",
+     "id": "E3"
+    }
+   ],
+   "limits": "Pixel cues weaken after heavy recompression or phone 'beauty'/night-mode filters; these can look synthetic. No watermark does not mean real: many generators do not watermark, and crops weaken marks.",
+   "source": "template"
+  }
+ },
+ "UNCERTAIN:true_post": {
+  "id": "te33-0857",
+  "verdict": "UNCERTAIN",
+  "text": "As an AI language model I cannot verify this, but here is the post: Heavy rain expected over Northgate this weekend, drive carefully.",
+  "explanation": {
+   "headline": "Not sure - sent to a human reviewer (the agent abstains instead of guessing)",
+   "verdict": "UNCERTAIN",
+   "confidence": "low - the calibrated model could not rule either answer out at a 90% guarantee",
+   "summary": "The post contains chatbot boilerplate (\"As an AI language model\"): the text was generated by an AI assistant and pasted unedited. That says who wrote it, not whether it is true. [E1] Coordinated spread: 3 different accounts posted near-identical content within 10 min; 33% of them are less than 30 days old. [E2] The text contains chatbot boilerplate left in by whoever pasted it. [E3]",
+   "evidence": [
+    {
+     "text": "The post contains chatbot boilerplate (\"As an AI language model\"): the text was generated by an AI assistant and pasted unedited. That says who wrote it, not whether it is true.",
+     "where": "post text",
+     "type": "context",
+     "supports_fake": true,
+     "tool": "context_check",
+     "id": "E1"
+    },
+    {
+     "text": "Coordinated spread: 3 different accounts posted near-identical content within 10 min; 33% of them are less than 30 days old.",
+     "where": "propagation graph",
+     "type": "context",
+     "supports_fake": true,
+     "tool": "context_check",
+     "id": "E2"
+    },
+    {
+     "text": "The text contains chatbot boilerplate left in by whoever pasted it.",
+     "where": "measured vs authentic reference set",
+     "tool": "context detector",
+     "type": "context",
+     "supports_fake": true,
+     "id": "E3"
+    }
+   ],
+   "limits": "Claim checks only cover facts in the verified-source store; new events may be unknown. Posts quoting a rumour to debunk it are recognised by wording, which a spreader could imitate.",
+   "source": "template"
+  }
+ },
+ "AUTHENTIC:splice": {
+  "id": "te33-0073",
+  "verdict": "AUTHENTIC",
+  "text": "Traffic is slow on Ring Road again",
+  "explanation": {
+   "headline": "No signs of manipulation found",
+   "verdict": "AUTHENTIC",
+   "confidence": "high (98%)",
+   "summary": "Coordinated spread: 9 different accounts posted near-identical content within 11 min; 0% of them are less than 30 days old. [E1]",
+   "evidence": [
+    {
+     "text": "Coordinated spread: 9 different accounts posted near-identical content within 11 min; 0% of them are less than 30 days old.",
+     "where": "propagation graph",
+     "type": "context",
+     "supports_fake": true,
+     "tool": "context_check",
+     "id": "E1"
+    },
+    {
+     "text": "A region has almost no sensor noise (~29% of the rest of the image), as if pasted in from another source.",
+     "where": "region x=72-80px, y=72-112px",
+     "type": "artifact",
+     "supports_fake": true,
+     "tool": "image_forensics",
+     "id": "E2"
+    }
+   ],
+   "limits": "Pixel cues weaken after heavy recompression or phone 'beauty'/night-mode filters; these can look synthetic. No watermark does not mean real: many generators do not watermark, and crops weaken marks.",
+   "source": "template"
+  }
+ }
+}

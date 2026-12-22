@@ -1,0 +1,148 @@
+{
+ "total": 1300,
+ "passed": 1300,
+ "seconds": 99,
+ "scenarios": {
+  "invisible watermark, not disclosed -> FAKE": {
+   "passed": 60,
+   "n": 60
+  },
+  "invisible watermark + AI caption -> DISCLOSED AI": {
+   "passed": 40,
+   "n": 40
+  },
+  "watermark planted on a newsroom photo -> human": {
+   "passed": 30,
+   "n": 30
+  },
+  "visible generator logo, not disclosed -> flagged": {
+   "passed": 60,
+   "n": 60
+  },
+  "visible logo + AI caption -> DISCLOSED AI": {
+   "passed": 30,
+   "n": 30
+  },
+  "logo pasted on a newsroom photo -> human": {
+   "passed": 30,
+   "n": 30
+  },
+  "IPTC 'trainedAlgorithmicMedia' tag, not disclosed -> FAKE": {
+   "passed": 40,
+   "n": 40
+  },
+  "IPTC AI tag + AI caption -> DISCLOSED AI": {
+   "passed": 20,
+   "n": 20
+  },
+  "generator named in EXIF Software -> FAKE": {
+   "passed": 20,
+   "n": 20
+  },
+  "valid C2PA manifest declaring AI -> DISCLOSED AI": {
+   "passed": 30,
+   "n": 30
+  },
+  "valid camera C2PA -> AUTHENTIC": {
+   "passed": 30,
+   "n": 30
+  },
+  "camera C2PA but pixels edited (splice) -> not cleared": {
+   "passed": 30,
+   "n": 30
+  },
+  "repost of a verified fake (cropped/recompressed) -> FAKE": {
+   "passed": 40,
+   "n": 40
+  },
+  "audio watermark in a cloned voice -> FAKE": {
+   "passed": 40,
+   "n": 40
+  },
+  "chatbot leftover + false claim -> not cleared": {
+   "passed": 20,
+   "n": 20
+  },
+  "genuine newsroom photo credited -> AUTHENTIC": {
+   "passed": 40,
+   "n": 40
+  },
+  "AI image falsely credited to a newsroom -> not cleared": {
+   "passed": 40,
+   "n": 40
+  },
+  "obfuscated false claim -> not cleared": {
+   "passed": 50,
+   "n": 50
+  },
+  "plain false claim -> not cleared": {
+   "passed": 50,
+   "n": 50
+  },
+  "authentic photos incl. night-mode / heavily reshared -> not flagged": {
+   "passed": 80,
+   "n": 80
+  },
+  "authentic voice notes incl. phone codec -> not flagged": {
+   "passed": 60,
+   "n": 60
+  },
+  "fact-check post quoting the rumour -> not flagged": {
+   "passed": 40,
+   "n": 40
+  },
+  "satire account -> not flagged": {
+   "passed": 20,
+   "n": 20
+  },
+  "chatbot leftover on TRUE news -> not flagged": {
+   "passed": 20,
+   "n": 20
+  },
+  "face-swap video -> blended frames found, not cleared": {
+   "passed": 25,
+   "n": 25
+  },
+  "authentic / cross-faded / low-quality video -> not flagged": {
+   "passed": 30,
+   "n": 30
+  },
+  "video with burnt-in generator logo -> flagged": {
+   "passed": 15,
+   "n": 15
+  },
+  "oversized / malformed input -> rejected, human": {
+   "passed": 10,
+   "n": 10
+  },
+  "known fake, random crop -> FAKE": {
+   "passed": 60,
+   "n": 60
+  },
+  "known fake, mirrored and cropped -> FAKE": {
+   "passed": 60,
+   "n": 60
+  },
+  "known cloned voice, trimmed and noisy -> FAKE": {
+   "passed": 40,
+   "n": 40
+  },
+  "known fake clip re-encoded -> not cleared": {
+   "passed": 12,
+   "n": 12
+  },
+  "genuine photo whose doctored copy is a known fake -> not matched": {
+   "passed": 40,
+   "n": 40
+  },
+  "NEW cloned voice from a trusted account -> not cleared": {
+   "passed": 60,
+   "n": 60
+  },
+  "NEW fake video from a trusted account -> not cleared": {
+   "passed": 28,
+   "n": 28
+  }
+ },
+ "failures": []
+}

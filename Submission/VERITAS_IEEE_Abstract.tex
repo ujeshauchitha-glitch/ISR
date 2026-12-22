@@ -1,0 +1,29 @@
+% VERITAS: IEEE-style abstract page (IEEEtran conference format).
+% Compile on Overleaf or with pdflatex. Fill in the author block before submitting.
+\documentclass[conference]{IEEEtran}
+\usepackage[T1]{fontenc}
+\usepackage{url}
+
+\begin{document}
+
+\title{Two Witnesses or It Didn't Happen: An Evidence-First Agent That Catches the Fake Before Anyone Reports It}
+
+\author{\IEEEauthorblockN{[Author 1], [Author 2], [Author 3], [Author 4]}
+\IEEEauthorblockA{Team [name] \\
+[Department], [Institution] \\
+CyberPeace Foundation ISR Innovation Hackathon, PS-01: Agentic AI Tools \\
+\{[email]\}}}
+
+\maketitle
+
+\begin{abstract}
+Deepfakes are cheap, rumours travel faster than fact-checks, and a detector that cries wolf soon gets ignored by its own reviewers. We present VERITAS, an autonomous agent that patrols social, messaging and video feeds and flags deepfakes and AI-generated disinformation before anyone reports them. Instead of asking one large model for its opinion, VERITAS questions every post with a cheap-first chain of forensic tools: first the embarrassingly obvious (visible generator logos, IPTC \emph{trainedAlgorithmicMedia} tags, leftover chatbot boilerplate), then proof of origin (C2PA signatures, keyed spread-spectrum watermarks, PRNU fingerprints of registered newsroom cameras), then perceptual-hash similarity, image, voice and video physics, and coordinated-spread analysis. Each tool returns a located measurement (a frame, a millisecond offset, a pixel region, a case ID), not a vibe. A per-modality logistic fusion model with class-wise Mondrian conformal calibration keeps authentic posts at 97\% coverage and lets the agent abstain instead of guessing; a one-class reality model refuses to clear media whose sensor physics looks wrong; and a FAKE verdict needs two independent types of evidence to agree. An LLM may rephrase the explanation but never scores, and any sentence that lacks a valid evidence citation is thrown out. On a fresh simulated feed of 1,000 posts with 384 planted fakes, including generator families never seen in training, VERITAS reaches 100\% precision and 91.1\% recall with zero false alarms on 616 authentic posts (exact 95\% upper bound 0.6\%), sends 3.8\% of posts to a human, and flags 350 fakes before their first report. All 1,000 scenario tests pass.
+\end{abstract}
+
+\begin{IEEEkeywords}
+deepfake detection, disinformation, agentic AI, media forensics, content provenance, C2PA, digital watermarking, conformal prediction, explainable AI, human-in-the-loop
+\end{IEEEkeywords}
+
+\let\thefootnote\relax\footnotetext{All results come from a simulated test bed set in Velora, a fictional city whose physics we wrote ourselves. No real people were deepfaked in the making of this paper, and real-world accuracy is future work. The prototype runs offline in Python with numpy and Pillow.}
+
+\end{document}

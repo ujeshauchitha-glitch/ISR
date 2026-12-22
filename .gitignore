@@ -1,0 +1,13 @@
+# secret signing keys
+.model_key
+.audit_key
+.env
+# generated on each machine
+prototype/cache/
+prototype/results/audit_log_*
+__pycache__/
+*.pyc
+# third-party paper, not ours to redistribute
+Reference/PIDE.pdf
+# drive clutter
+._*

@@ -1,0 +1,172 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>VERITAS · live triage</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="veritas-token" content="__TOKEN__">
+<style>
+  :root { --bg:#f6f7f9; --card:#fff; --ink:#1b1f24; --mute:#667085; --line:#e4e7ec;
+          --fake:#c0362c; --likely:#d9822b; --unc:#6941c6; --ok:#2e7d4f; --disc:#1570a6; }
+  * { box-sizing: border-box; }
+  body { margin:0; font:14px/1.45 system-ui, -apple-system, Segoe UI, Roboto, sans-serif; background:var(--bg); color:var(--ink); }
+  header { padding:14px 22px; background:#101828; color:#fff; display:flex; gap:24px; align-items:center; flex-wrap:wrap; }
+  header h1 { font-size:18px; margin:0; letter-spacing:.3px; }
+  header .sub { color:#98a2b3; font-size:12px; }
+  .stat { font-size:12px; color:#d0d5dd; } .stat b { color:#fff; font-size:15px; }
+  .bar { height:6px; width:120px; background:#344054; border-radius:3px; overflow:hidden; display:inline-block; vertical-align:middle; }
+  .bar i { display:block; height:100%; background:#53b1fd; }
+  main { display:grid; grid-template-columns: 420px 1fr; gap:16px; padding:16px 22px; }
+  section { background:var(--card); border:1px solid var(--line); border-radius:10px; padding:12px 14px; }
+  h2 { font-size:13px; text-transform:uppercase; letter-spacing:.6px; color:var(--mute); margin:2px 0 10px; }
+  .q { max-height:46vh; overflow:auto; }
+  .cardq { border:1px solid var(--line); border-left:4px solid var(--fake); border-radius:8px; padding:8px 10px; margin-bottom:8px; cursor:pointer; }
+  .cardq:hover, .cardq.sel { background:#f2f4f7; }
+  .cardq.LIKELY_FAKE { border-left-color:var(--likely); } .cardq.UNCERTAIN { border-left-color:var(--unc); }
+  .rank { font-weight:700; color:var(--mute); margin-right:6px; }
+  .badge { display:inline-block; font-size:11px; font-weight:600; padding:1px 7px; border-radius:10px; color:#fff; }
+  .b-FAKE{background:var(--fake)} .b-LIKELY_FAKE{background:var(--likely)} .b-UNCERTAIN{background:var(--unc)}
+  .b-AUTHENTIC{background:var(--ok)} .b-DISCLOSED_AI{background:var(--disc)}
+  .meta { color:var(--mute); font-size:12px; }
+  .snip { margin-top:3px; }
+  .camp { font-size:11px; background:#fef3f2; color:#b42318; padding:1px 6px; border-radius:8px; margin-left:4px; }
+  #detail .top { display:flex; gap:16px; flex-wrap:wrap; }
+  #detail img { max-width:100%; border:1px solid var(--line); border-radius:6px; image-rendering:pixelated; }
+  .verdict { font-size:20px; font-weight:700; margin:4px 0; }
+  .summary { background:#f9fafb; border:1px solid var(--line); border-radius:8px; padding:10px; margin:8px 0; }
+  table { border-collapse:collapse; width:100%; font-size:13px; }
+  td, th { border-bottom:1px solid var(--line); padding:5px 6px; text-align:left; vertical-align:top; }
+  th { color:var(--mute); font-weight:600; font-size:12px; }
+  .cite { font-weight:700; color:#1570a6; }
+  .trace li { margin:2px 0; } .skipped { color:var(--mute); }
+  .contrib { display:flex; align-items:center; gap:6px; font-size:12px; margin:2px 0; }
+  .contrib span.l { width:80px; color:var(--mute); }
+  .contrib .track { flex:1; height:8px; background:#f2f4f7; position:relative; border-radius:4px; }
+  .contrib .track i { position:absolute; top:0; bottom:0; }
+  button { border:1px solid var(--line); background:#fff; padding:6px 12px; border-radius:6px; cursor:pointer; font-weight:600; }
+  button.c { border-color:var(--fake); color:var(--fake); } button.a { border-color:var(--ok); color:var(--ok); }
+  #ticker { grid-column: 1 / span 2; }
+  #ticker table td { font-size:12px; }
+  .empty { color:var(--mute); padding:30px; text-align:center; }
+  .note { font-size:12px; color:var(--mute); }
+  #drift { display:none; background:#fef3f2; color:#b42318; border-bottom:1px solid #fecdca; padding:8px 22px; font-weight:600; }
+  #drift.on { display:block; }
+</style>
+</head>
+<body>
+<header>
+  <div><h1>VERITAS</h1><div class="sub">Proactive deepfake &amp; disinformation watch · sandbox (simulated feed, no real people or data)</div></div>
+  <div class="stat">Simulated clock <b id="clock">0:00</b></div>
+  <div class="stat" id="plats"></div>
+  <div class="stat" id="counts"></div>
+</header>
+<div id="drift"></div>
+<main>
+  <div>
+    <section style="margin-bottom:16px">
+      <h2>Priority queue · flagged (risk × harm × reach)</h2>
+      <div id="flags" class="q"><div class="empty">Watching feeds…</div></div>
+    </section>
+    <section>
+      <h2>Human review lane · agent abstained <span class="note" id="watching"></span></h2>
+      <div id="review" class="q" style="max-height:28vh"><div class="empty">Nothing uncertain yet.</div></div>
+    </section>
+  </div>
+  <section id="detail"><div class="empty">Select a flagged item to see the verdict, the evidence and how the agent got there.</div></section>
+  <section id="ticker"><h2>Live feed (everything the watcher picked up, newest first)</h2><table id="tick"></table></section>
+</main>
+<script>
+const $ = (id) => document.getElementById(id);
+let selected = null;
+const esc = (s) => String(s ?? "").replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+const fmtT = (s) => `${Math.floor(s/60)}:${String(Math.floor(s%60)).padStart(2,"0")}`;
+const plat = {chirp:"Chirp (social)", relay:"Relay (messaging)", clipstream:"Clipstream (video)"};
+const media = {image:"🖼", audio:"🎙", video:"🎬", null:"📝"};
+
+function card(c, i) {
+  const camp = c.n_posts > 1 ? `<span class="camp">${c.n_posts} posts · ${c.n_accounts} accounts</span>` : "";
+  return `<div class="cardq ${c.verdict} ${selected===c.id?'sel':''}" onclick="show('${esc(c.id)}')">
+    <span class="rank">#${i+1}</span><span class="badge b-${c.verdict}">${c.verdict.replace("_"," ")}</span>${camp}
+    <span class="meta" style="float:right">${media[c.media]} ${c.platforms.map(p=>plat[p].split(" ")[0]).join(", ")} · ${fmtT(c.ts)}</span>
+    <div class="snip">${esc(c.text)}</div>
+    <div class="meta">priority ${c.priority.toFixed(3)} · p(fake) ${c.p.toFixed(2)} · reach ~${c.reach.toLocaleString()}</div></div>`;
+}
+
+async function tick() {
+  const s = await (await fetch("/api/state")).json();
+  $("clock").textContent = fmtT(s.sim_now);
+  const tot = Object.values(s.seen).reduce((a,b)=>a+b,0);
+  $("plats").innerHTML = Object.entries(s.seen).map(([k,v]) => `${plat[k]} <b>${v}</b>`).join(" · ") +
+     ` &nbsp;<span class="bar"><i style="width:${100*tot/Math.max(s.total,1)}%"></i></span>`;
+  $("counts").innerHTML = Object.entries(s.counts).map(([k,v]) => `<span class="badge b-${esc(k)}">${esc(k.replace("_"," "))} ${v}</span>`).join(" ");
+  const dr = s.drift || {};
+  $("drift").className = dr.alarm ? "on" : "";
+  $("drift").textContent = dr.alarm ? "Drift alarm: the feed no longer looks like the calibration data (" + dr.reasons.join("; ") +
+     "). Confidence guarantees may not hold; check for a new generator or campaign style." : "";
+  $("flags").innerHTML = s.flags.length ? s.flags.map(card).join("") : '<div class="empty">Watching feeds…</div>';
+  $("watching").textContent = s.watching ? `· ${s.watching} low-risk post(s) on watch, re-checked when copies appear` : "";
+  $("review").innerHTML = s.review.length ? s.review.map(card).join("") : '<div class="empty">Nothing uncertain yet.</div>';
+  $("tick").innerHTML = "<tr><th>t</th><th>platform</th><th></th><th>post</th><th>verdict</th><th>p(fake)</th></tr>" +
+    s.ticker.map(c => `<tr onclick="show('${esc(c.id)}')" style="cursor:pointer"><td>${fmtT(c.ts)}</td><td>${plat[c.platform]}</td><td>${media[c.media]}</td>
+      <td>${esc(c.text.slice(0,110))}</td><td><span class="badge b-${c.verdict}">${c.verdict.replace("_"," ")}</span></td><td>${c.p.toFixed(2)}</td></tr>`).join("");
+}
+
+async function show(id) {
+  selected = id;
+  const d = await (await fetch("/api/case/" + id)).json();
+  const e = d.explanation;
+  const summary = esc(e.summary).replace(/\[(E\d+)\]/g, '<span class="cite">[$1]</span>');
+  const ev = e.evidence.map(x => `<tr><td class="cite">${x.id}</td><td>${esc(x.text)}</td><td>${esc(x.where)}</td>
+      <td>${esc(x.type)}</td><td>${x.supports_fake ? "points to fake" : "context / counter-evidence"}</td></tr>`).join("");
+  const tr = d.trace.map(t => t.status === "skipped"
+      ? `<li class="skipped">⏭ ${t.tool}: skipped (${esc(t.why)})</li>`
+      : `<li>✔ <b>${t.tool}</b> · ${t.ms} ms${t.n_facts!==undefined?` · ${t.n_facts} finding(s)`:""}${t.note?` · <span class="meta">${esc(t.note)}</span>`:""}</li>`).join("");
+  const gc = Object.entries(d.decision.group_contrib).map(([k,v]) => {
+      const w = Math.min(Math.abs(v)*12, 50);
+      const st = v >= 0 ? `left:50%;width:${w}%;background:#f04438` : `right:50%;width:${w}%;background:#12b76a`;
+      return `<div class="contrib"><span class="l">${k}</span><div class="track"><i style="${st}"></i></div><span>${v>0?"+":""}${v}</span></div>`; }).join("");
+  const hasMedia = d.media;
+  $("detail").innerHTML = `
+   <div class="top">
+     ${hasMedia ? `<div><img src="/media/${id}.png"><div class="note">${d.media==="video" ? "sampled frames (red = suspected blended frame) + audio spectrogram" : d.media==="audio" ? "voice note spectrogram (0–8 kHz)" : "image as posted"}</div></div>` : ""}
+     <div style="flex:1;min-width:320px">
+       <span class="badge b-${d.verdict}">${d.verdict.replace("_"," ")}</span>
+       <div class="verdict">${esc(e.headline)}</div>
+       <div><b>Confidence:</b> ${esc(e.confidence)}</div>
+       <div class="meta">${plat[d.platform]} · @${esc(d.account.handle)} (${d.account.age_days} days old, ${d.account.followers.toLocaleString()} followers) · posted ${fmtT(d.ts)} · item ${d.id}</div>
+       <div class="snip" style="margin-top:6px">“${esc(d.full_text)}”</div>
+       <div class="summary"><b>Why:</b> ${summary}</div>
+       ${d.siblings.length>1 ? `<div class="meta">Part of a cluster of ${d.siblings.length} near-identical posts.</div>` : ""}
+       <div style="margin-top:8px"><button class="c" onclick="fb('${id}','confirm_fake')">Confirm fake</button>
+         <button class="a" onclick="fb('${id}','mark_authentic')">Mark authentic</button>
+         <span id="fbmsg" class="note"></span></div>
+     </div>
+   </div>
+   <h2 style="margin-top:14px">Evidence (every claim above cites one of these)</h2>
+   <table><tr><th>ID</th><th>Finding</th><th>Where</th><th>Type</th><th>Direction</th></tr>${ev || '<tr><td colspan=5 class="meta">No notable findings.</td></tr>'}</table>
+   <div style="display:grid;grid-template-columns:1fr 1fr;gap:16px;margin-top:12px">
+     <div><h2>Tool chain (as planned and run)</h2><ul class="trace">${tr}</ul></div>
+     <div><h2>How the score was formed</h2>
+       <div class="meta">Calibrated p(fake) = <b>${d.decision.p_fake.toFixed(3)}</b> · conformal set (authentic covered 97%, fakes 90%) = {${esc(d.decision.prediction_set.join(", "))}}
+       ${d.decision.rule ? `<br>Rule: ${esc(d.decision.rule)}` : ""}
+       ${d.media ? `<br>Reality check: p = ${d.decision.novelty_p.toFixed(3)} that authentic ${esc(d.media)} looks this unusual` : ""}
+       ${d.decision.stress ? `<br>Stress test (${esc(d.decision.stress.how)}): p ${d.decision.stress.p_before.toFixed(2)} → ${d.decision.stress.p_after.toFixed(2)} ${d.decision.stress.survived ? "(held)" : "(fragile: softened)"}` : ""}
+       <br>Independent evidence types pointing to fake: ${esc(d.decision.agreeing.join(", ")) || "none"}</div>
+       <div style="margin-top:6px">${gc}</div>
+       <div class="note">Bars: contribution of each evidence group to the log-odds (red = towards fake, green = towards authentic).</div>
+     </div>
+   </div>
+   <div class="note" style="margin-top:10px"><b>Known limits:</b> ${esc(e.limits)} Explanation source: ${esc(e.source)}.</div>`;
+  tick();
+}
+
+const TOKEN = document.querySelector('meta[name="veritas-token"]').content;
+async function fb(id, decision) {
+  const r = await fetch("/api/feedback", {method:"POST", headers:{"Content-Type":"application/json", "X-Veritas-Token":TOKEN},
+                                          body: JSON.stringify({id, decision})});
+  $("fbmsg").textContent = r.ok ? " recorded in the reviewer log (needs a second reviewer before any re-calibration)" : " not accepted";
+}
+tick(); setInterval(tick, 1500);
+</script>
+</body>
+</html>
