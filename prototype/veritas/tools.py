@@ -20,7 +20,7 @@ import numpy as np
 
 import re
 
-from .common import (box_blur, gray, hamming, jaccard, noise_residual, phash, radial_spectrum,
+from .common import (abs_fft2, neighbour_corr, box_blur, gray, hamming, jaccard, noise_residual, phash, radial_spectrum,
                      shingles, verify_manifest, content_digest, tokens, normalize_text, obfuscation_count,
                      wm_image_zs, wm_audio_z, prnu_zs)
 from .imagemodel import features as picture_features
@@ -351,18 +351,17 @@ def image_forensics(img: np.ndarray, model=None) -> ToolResult:
     f = r.features
     n = img.shape[0]
     res = noise_residual(img)
-    F = np.abs(np.fft.fft2(res))
+    F = abs_fft2(res)
     base = np.median(F[_high_freq(*F.shape)])
     f["diag_peak"] = _peak_ratio(F, [(n // 2, n // 2), (n // 4, n // 4), (n // 4, 3 * n // 4)], base)
     f["axis_peak"] = _peak_ratio(F, [(0, n // 2), (n // 2, 0), (0, n // 4), (n // 4, 0)], base)
-    spec = radial_spectrum(gray(img), 32)
+    g = gray(img)
+    spec = radial_spectrum(g, 32)
     lf = np.log10(np.arange(4, 30) / 32)
     f["spec_slope"] = float(np.polyfit(lf, spec[4:30], 1)[0])
     f["hf_drop"] = float(spec[26:31].mean() - spec[12:18].mean())
-    f["res_autocorr"] = float(0.5 * (np.corrcoef(res[:, :-1].ravel(), res[:, 1:].ravel())[0, 1] +
-                                     np.corrcoef(res[:-1].ravel(), res[1:].ravel())[0, 1]))
+    f["res_autocorr"] = 0.5 * (neighbour_corr(res[:, :-1], res[:, 1:]) + neighbour_corr(res[:-1], res[1:]))
     # noise-vs-brightness physics and block-wise noise consistency
-    g = gray(img)
     B = 8
     nb = n // B
     m = g[:nb * B, :nb * B].reshape(nb, B, nb, B).mean((1, 3))
@@ -377,7 +376,8 @@ def image_forensics(img: np.ndarray, model=None) -> ToolResult:
     f["low_noise_frac"] = float(low.mean())
     if model is not None:
         vec, prof = picture_features(img, f)
-        f["synth_score"] = s_ = model.score(vec)
+        f["synth_score"], f["linear_score"] = model.score(vec)
+        s_ = f["synth_score"]
         if s_ > SYNTH_FACT:
             r.facts.append(Fact(f"The picture's fine grain does not behave like camera noise (score {s_:.1f}; authentic "
                                 f"pictures are mostly below 0). Camera noise grows with brightness; here the growth "

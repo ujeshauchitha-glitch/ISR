@@ -84,10 +84,56 @@ def _radial_bins(h: int, w: int, nbins: int):
 
 def radial_spectrum(x: np.ndarray, nbins: int = 32) -> np.ndarray:
     """Azimuthally averaged log power spectrum."""
-    f = np.fft.fftshift(np.abs(np.fft.fft2(x - x.mean())) ** 2)
-    bins, count = _radial_bins(*f.shape, nbins)
-    s = np.bincount(bins, f.ravel(), nbins) / count
-    return np.log10(s + 1e-12)
+    h, w = x.shape
+    if h % 2 or w % 2:
+        f = np.fft.fftshift(np.abs(np.fft.fft2(x - x.mean())) ** 2)
+        bins, count = _radial_bins(h, w, nbins)
+        return np.log10(np.bincount(bins, f.ravel(), nbins) / count + 1e-12)
+    bins, twice, count = _half_bins(h, w, nbins)              # real input: half the spectrum holds all of it
+    F = np.fft.rfft2(x - x.mean())
+    return np.log10(np.bincount(bins, ((F.real ** 2 + F.imag ** 2) * twice).ravel(), nbins) / count + 1e-12)
+
+
+@functools.lru_cache(maxsize=8)
+def _half_bins(h: int, w: int, nbins: int):
+    bins, count = _radial_bins(h, w, nbins)
+    twice = np.full(w // 2 + 1, 2.0)                          # every column but the first and last has a mirror image
+    twice[[0, -1]] = 1.0
+    return np.fft.ifftshift(bins.reshape(h, w))[:, :w // 2 + 1].ravel(), twice, count
+
+
+def abs_fft2(x: np.ndarray) -> np.ndarray:
+    """|fft2(x)| of a real picture, from half the transform."""
+    h, w = x.shape
+    F = np.fft.rfft2(x)
+    H = np.sqrt(F.real ** 2 + F.imag ** 2)
+    out = np.empty((h, w))
+    m = w // 2 + 1
+    out[:, :m] = H
+    out[0, m:] = H[0, w - m:0:-1]
+    out[1:, m:] = H[:0:-1, w - m:0:-1]
+    return out
+
+
+def neighbour_corr(x: np.ndarray, y: np.ndarray) -> float:
+    """Pearson correlation of two equally shaped pictures."""
+    a, b = x - x.mean(), y - y.mean()
+    e = np.einsum
+    with np.errstate(invalid="ignore", divide="ignore"):      # a constant picture has no correlation: NaN, as before
+        return float(e("ij,ij", a, b) / np.sqrt(e("ij,ij", a, a) * e("ij,ij", b, b)))
+
+
+_planes: dict = {}
+
+
+def _plane(K: np.ndarray) -> np.ndarray:
+    """First channel of a registered fingerprint, stored without gaps (fingerprints are fixed once enrolled)."""
+    hit = _planes.get(id(K))
+    if hit is None or hit[0] is not K:
+        if len(_planes) > 256:
+            _planes.clear()
+        hit = _planes[id(K)] = (K, np.ascontiguousarray(K[..., 0]))
+    return hit[1]
 
 
 # ---------------------------------------------------------------- perceptual hash
@@ -235,12 +281,12 @@ def prnu_zs(img: np.ndarray, Ks) -> list[float]:
             g = g0[:n, :n]
             W = g - box_blur(g, 3)
             a = W - W.mean()
-            parts[n] = (g, a, (a * a).sum())
+            parts[n] = (g, a, np.vdot(a, a))
         g, a, aa = parts[n]
-        S = g * K[:n, :n, 0]
+        S = g * _plane(K)[:n, :n]
         S = S - box_blur(S, 3)
         b = S - S.mean()
-        out.append(float((a * b).sum() / np.sqrt(aa * (b * b).sum() + 1e-18) * np.sqrt(a.size)))
+        out.append(float(np.vdot(a, b) / np.sqrt(aa * np.vdot(b, b) + 1e-18) * np.sqrt(a.size)))
     return out
 
 

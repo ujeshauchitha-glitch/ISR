@@ -50,7 +50,7 @@ The secret signing keys and feature caches are not in the repository. Running `e
 
 ```powershell
 cd prototype
-py -3.14 evaluate.py              # about 7 minutes the first time, 2 after that: builds feeds, trains, calibrates, signs the model
+py -3.14 evaluate.py              # about 9 minutes the first time, faster after that: builds feeds, trains, calibrates, signs the model
 py -3.14 tests/run_scenarios.py   # about 2 minutes: 1,300 scenario tests
 py -3.14 run_demo.py              # open http://localhost:8765
 ```
@@ -60,7 +60,7 @@ Run `evaluate.py` first. It creates the model and a new signing key on this mach
 ## Headline results (simulated test bed: 1,000 posts, 384 planted fakes)
 - Precision 100% and recall 92.2%.
 - False alarms: 0 of 616 authentic posts, with an exact 95% upper bound of 0.6%.
-- 4.1% of posts are sent to human review.
+- 4.4% of posts are sent to human review.
 - Every planted obvious signal was found: visible logos 48/48, AI metadata tags 43/43, invisible watermarks 100/100.
 - 1,300 of 1,300 scenario tests pass.
 - The abstract PDFs still quote the version before the cascade (recall 91.1%, 3.8% review, 1,000 scenarios); those results are kept in `prototype/results/before_cascade/`.

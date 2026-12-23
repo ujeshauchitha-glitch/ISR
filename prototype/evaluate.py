@@ -27,7 +27,7 @@ import PIL
 from veritas.agent import Agent
 from veritas.security import sign_model
 from veritas.feedsim import generate_feed, make_image, perturb_repost
-from veritas.imagemodel import BANK_JOBS, BANK_KINDS, BANK_PER_JOB, BANK_SEED, ImageModel
+from veritas.imagemodel import BANK_JOBS, BANK_KINDS, BANK_PER_JOB, BANK_RESHARES, BANK_SEED, ImageModel
 from veritas.imagemodel import features as picture_features
 from veritas.tools import image_forensics
 from veritas.fusion import MODALITY_GROUPS, NOVELTY_P, Fusion, feature_names, modality
@@ -35,7 +35,7 @@ from veritas.fusion import MODALITY_GROUPS, NOVELTY_P, Fusion, feature_names, mo
 HERE = os.path.dirname(os.path.abspath(__file__))
 UNSEEN = {"G3", "clone_v2", "fullsynth"}
 CACHE = os.environ.get("VERITAS_CACHE") or os.path.join(HERE, "cache")
-FEATURE_VERSION = "v8"
+FEATURE_VERSION = "v10"
 WORKERS = max(1, min(6, (os.cpu_count() or 2) // 2))
 
 
@@ -94,27 +94,25 @@ def saved(name: str, make):
 
 
 def _bank_pictures(job: int):
+    """Unshared pictures of one part, as 8 bit (they come out of a JPEG decoder, so nothing is lost)."""
     rng = np.random.default_rng(BANK_SEED + job)
-    out = []
-    for i in range(BANK_PER_JOB):
-        kind = BANK_KINDS[i % len(BANK_KINDS)]
-        im = np.asarray(make_image(rng, kind), np.float32)
-        if i // len(BANK_KINDS) % 2:
-            im = np.asarray(perturb_repost(rng, im), np.float32)
-        out.append((im, not kind.startswith("real")))
-    return out
+    return np.stack([np.round(make_image(rng, BANK_KINDS[i % len(BANK_KINDS)]) * 255).astype(np.uint8)
+                     for i in range(BANK_PER_JOB)])
 
 
 def _bank_part(job: int):
-    """One part of the picture bank for the learned score (own seeds: shares nothing with any feed)."""
+    """One part of the picture bank for the learned scores (own seeds: shares nothing with any feed)."""
     warnings.filterwarnings("ignore")
+    rng = np.random.default_rng([BANK_SEED + job, 1])
     X, y = [], []
-    for im, fake in saved(f"bank_{job:03d}", lambda: _bank_pictures(job)):
-        basic = image_forensics(im).features
-        v, prof = picture_features(im, basic)
-        X.append(v.astype(np.float32))
-        y.append(fake)
-    return X, y, len(basic) + len(prof)
+    for i, u8 in enumerate(saved(f"pictures_{job:03d}", lambda: _bank_pictures(job))):
+        im = u8.astype(np.float32) / 255
+        for copy in [im] + [np.asarray(perturb_repost(rng, im), np.float32) for _ in range(BANK_RESHARES)]:
+            basic = image_forensics(copy).features
+            v, prof = picture_features(copy, basic)
+            X.append(v.astype(np.float32))
+            y.append(not BANK_KINDS[i % len(BANK_KINDS)].startswith("real"))
+    return np.stack(X), y, len(basic) + len(prof)
 
 
 def train_image_model(cache=True) -> ImageModel:
@@ -125,11 +123,14 @@ def train_image_model(cache=True) -> ImageModel:
     t0 = time.time()
     with ProcessPoolExecutor(WORKERS) as ex:
         parts = list(ex.map(_bank_part, range(BANK_JOBS)))
-    m = ImageModel().fit([x for p in parts for x in p[0]], [v for p in parts for v in p[1]], parts[0][2])
+    X, y, k = np.concatenate([p[0] for p in parts]), np.concatenate([p[1] for p in parts]), parts[0][2]
+    del parts
+    t1 = time.time()
+    m = ImageModel().fit(X, y, k)
     os.makedirs(os.path.dirname(path), exist_ok=True)
     with open(path, "wb") as fh:
         pickle.dump(m.to_dict(), fh)
-    print(f"  picture model: {BANK_JOBS * BANK_PER_JOB} simulated pictures in {time.time() - t0:.0f}s", flush=True)
+    print(f"  picture model: {len(y)} simulated pictures in {t1 - t0:.0f}s, fitted in {time.time() - t1:.0f}s", flush=True)
     return m
 
 

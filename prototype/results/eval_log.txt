@@ -1,8 +1,8 @@
+  picture model: 38400 simulated pictures in 337s, fitted in 18s
 Extracting features (cached after first run)...
-  picture model: 9600 simulated pictures in 209s
-  train: 1000 items in 94s
-  test: 1000 items in 102s
-  calib: 1500 items in 140s
+  train: 1000 items in 98s
+  calib: 1500 items in 143s
+  test: 1000 items in 104s
 {
  "n_test": 1000,
  "n_fake": 384,
@@ -15,9 +15,9 @@ Extracting features (cached after first run)...
   "recall": 0.921875,
   "fpr": 0.0,
   "f1": 0.959349593495935,
-  "abstain_rate": 0.041,
-  "auroc": 0.9939546130952381,
-  "human_review_rate": 0.041,
+  "abstain_rate": 0.044,
+  "auroc": 0.9954934388528138,
+  "human_review_rate": 0.044,
   "watch_rate": 0.0,
   "human_review_rate_on_authentic": 0.02922077922077922
  },
@@ -35,51 +35,51 @@ Extracting features (cached after first run)...
    0.9466707206609712
   ],
   "human_review": [
-   0.02958016853400776,
-   0.05521245931529799
+   0.03214949701084041,
+   0.05862041920632925
   ]
  },
- "human_review_at_2pct_fakes": 0.029834280303030303,
+ "human_review_at_2pct_fakes": 0.029990530303030304,
  "watch_lane": {
   "first_pass": {
    "flag": 354,
-   "clear": 605,
-   "review": 41
+   "clear": 602,
+   "review": 44
   },
   "rechecks": 0,
   "left_in_watch": 0,
   "fakes_left_in_watch": 0,
   "authentic_left_in_watch": 0,
   "resolved_by_recheck": {},
-  "human_review_without_watch_lane": 0.041
+  "human_review_without_watch_lane": 0.044
  },
  "empty_set_resolution": {
-  "resolved": 12,
+  "resolved": 15,
   "cleared": 4,
   "cleared_but_fake": 0,
-  "flagged": 8,
+  "flagged": 11,
   "flagged_but_authentic": 0
  },
  "agent_decided_only": {
   "tp": 354,
   "fp": 0,
-  "fn": 7,
+  "fn": 4,
   "tn": 598,
   "precision": 1.0,
-  "recall": 0.9806094182825484,
+  "recall": 0.9888268156424581,
   "fpr": 0.0,
-  "f1": 0.9902097902097902
+  "f1": 0.9943820224719102
  },
- "review_lane_fake_share": 0.5609756097560976,
+ "review_lane_fake_share": 0.5909090909090909,
  "no_abstention_p05": {
-  "tp": 343,
+  "tp": 336,
   "fp": 0,
-  "fn": 41,
+  "fn": 48,
   "tn": 616,
   "precision": 1.0,
-  "recall": 0.8932291666666666,
+  "recall": 0.875,
   "fpr": 0.0,
-  "f1": 0.9436038514442916
+  "f1": 0.9333333333333333
  },
  "disclosed_ai_correct": "20/20",
  "disclosed_ai_flagged": 0,
@@ -120,7 +120,7 @@ Extracting features (cached after first run)...
   "image": {
    "fakes": 221,
    "cleared_by_quick_stage": 0,
-   "cleared_by_full_checks": 31,
+   "cleared_by_full_checks": 17,
    "cleared_only_because_of_quick_stage": 0
   },
   "audio": {
@@ -150,18 +150,18 @@ Extracting features (cached after first run)...
    0.0
   ],
   "review": [
-   0.029975,
-   0.054
+   0.032,
+   0.057
   ]
  },
  "conformal_coverage": {
   "fake": {
-   "observed": 0.875,
+   "observed": 0.8567708333333334,
    "n": 384,
    "target": 0.9
   },
   "real": {
-   "observed": 0.9805194805194806,
+   "observed": 0.9821428571428571,
    "n": 616,
    "target": 0.97
   }
@@ -210,52 +210,51 @@ Extracting features (cached after first run)...
   "reviewed": 1
  },
  "reality_model": {
-  "routed_to_review": 3,
+  "routed_to_review": 4,
   "of_which_fake": 0,
   "of_which_unseen_fake": 0,
-  "authentic_media_marked_novel": "3/364",
-  "unseen_fakes_marked_novel": "25/111"
+  "authentic_media_marked_novel": "4/364",
+  "unseen_fakes_marked_novel": "26/111"
  },
  "stress_test": {
-  "tested": 74,
-  "softened": 15,
+  "tested": 80,
+  "softened": 18,
   "softened_real": 0,
-  "softened_fake": 15
+  "softened_fake": 18
  },
  "drift_monitor": {
   "n": 100,
   "alarm": false,
   "reasons": [],
   "review": {
-   "observed": 0.03,
-   "expected": 0.03266666666666666,
-   "p": 0.6381170392467673
+   "observed": 0.04,
+   "expected": 0.030666666666666665,
+   "p": 0.367917124754089
   },
   "novelty": {
-   "observed": 0.08,
-   "expected": 0.19333333333333333,
-   "p": 0.9995197864094497
+   "observed": 0.09,
+   "expected": 0.24933333333333332,
+   "p": 0.9999871481011838
   },
   "expected_from_calibration": {
-   "review": 0.03266666666666666,
-   "novelty": 0.19333333333333333
+   "review": 0.030666666666666665,
+   "novelty": 0.24933333333333332
   }
  },
  "review_lane_contents": {
-  "real (image)": 8,
-  "splice (image)": 6,
+  "real (image)": 10,
+  "splice (image)": 7,
   "clone_v2 (audio)": 5,
   "clone_v1 (audio)": 4,
+  "G3 (image)": 3,
   "faceswap (video)": 3,
   "real (audio)": 2,
   "true_post (text)": 2,
   "G1 (image)": 2,
-  "outlet_reshare (image)": 2,
   "real (video)": 2,
   "real_denoised (image)": 1,
   "lipsync (video)": 1,
   "G2 (image)": 1,
-  "G3 (image)": 1,
   "debunk_post (text)": 1
  },
  "by_type": {
@@ -271,8 +270,8 @@ Extracting features (cached after first run)...
   },
   "G3": {
    "flag": 34,
-   "clear": 17,
-   "review": 1
+   "review": 3,
+   "clear": 15
   },
   "campaign": {
    "flag": 80
@@ -313,12 +312,11 @@ Extracting features (cached after first run)...
    "flag": 22
   },
   "outlet_reshare": {
-   "clear": 35,
-   "review": 2
+   "clear": 37
   },
   "real": {
-   "clear": 191,
-   "review": 12
+   "clear": 189,
+   "review": 14
   },
   "real_crossfade": {
    "clear": 11
@@ -344,8 +342,7 @@ Extracting features (cached after first run)...
   },
   "splice": {
    "flag": 12,
-   "review": 6,
-   "clear": 1
+   "review": 7
   },
   "true_post": {
    "clear": 78,
@@ -354,9 +351,9 @@ Extracting features (cached after first run)...
  },
  "recall_seen_fake_types": 0.9366197183098591,
  "recall_unseen_fake_types": 0.7927927927927928,
- "flag_or_review_unseen": 0.8468468468468469,
- "flag_review_or_watch_unseen": 0.8468468468468469,
- "auroc_unseen_vs_all_real": 0.8865391365391365,
+ "flag_or_review_unseen": 0.8648648648648649,
+ "flag_review_or_watch_unseen": 0.8648648648648649,
+ "auroc_unseen_vs_all_real": 0.8881186381186381,
  "proactivity": {
   "fakes_flagged_before_first_report": "354/384",
   "median_lead_time_min": 16.49027755040635
@@ -366,13 +363,13 @@ Extracting features (cached after first run)...
   "precision@25": 1.0,
   "precision@50": 1.0,
   "top25_topics": {
-   "public_safety": 13,
+   "public_safety": 12,
    "defence": 5,
-   "election": 7
+   "election": 8
   }
  }
 }
-by_type {"G1": {"clear": 5, "flag": 17, "review": 2}, "G2": {"flag": 13, "clear": 4, "review": 1}, "G3": {"flag": 34, "clear": 17, "review": 1}, "campaign": {"flag": 80}, "chatter": {"clear": 116}, "clone_v1": {"review": 4, "flag": 10}, "clone_v2": {"flag": 25, "review": 5}, "debunk_post": {"clear": 22, "review": 1}, "faceswap": {"flag": 8, "review": 3}, "false_claim": {"flag": 41}, "fullsynth": {"flag": 29}, "impersonation": {"flag": 26}, "lipsync": {"flag": 13, "review": 1}, "out_of_context": {"flag": 22}, "outlet_reshare": {"clear": 35, "review": 2}, "real": {"clear": 191, "review": 12}, "real_crossfade": {"clear": 11}, "real_denoised": {"clear": 37, "review": 1}, "real_heavy": {"clear": 29}, "real_lowq": {"clear": 15}, "real_phone": {"clear": 31}, "recycled": {"flag": 24}, "satire": {"clear": 13}, "splice": {"flag": 12, "review": 6, "clear": 1}, "true_post": {"clear": 78, "review": 2}}
+by_type {"G1": {"clear": 5, "flag": 17, "review": 2}, "G2": {"flag": 13, "clear": 4, "review": 1}, "G3": {"flag": 34, "review": 3, "clear": 15}, "campaign": {"flag": 80}, "chatter": {"clear": 116}, "clone_v1": {"review": 4, "flag": 10}, "clone_v2": {"flag": 25, "review": 5}, "debunk_post": {"clear": 22, "review": 1}, "faceswap": {"flag": 8, "review": 3}, "false_claim": {"flag": 41}, "fullsynth": {"flag": 29}, "impersonation": {"flag": 26}, "lipsync": {"flag": 13, "review": 1}, "out_of_context": {"flag": 22}, "outlet_reshare": {"clear": 37}, "real": {"clear": 189, "review": 14}, "real_crossfade": {"clear": 11}, "real_denoised": {"clear": 37, "review": 1}, "real_heavy": {"clear": 29}, "real_lowq": {"clear": 15}, "real_phone": {"clear": 31}, "recycled": {"flag": 24}, "satire": {"clear": 13}, "splice": {"flag": 12, "review": 7}, "true_post": {"clear": 78, "review": 2}}
 ablation {
  "text": {
   "similarity": {
@@ -418,13 +415,13 @@ ablation {
    "fpr": 0.009
   },
   "image": {
-   "auroc": 0.855,
-   "recall": 0.724,
-   "fpr": 0.141
+   "auroc": 0.868,
+   "recall": 0.688,
+   "fpr": 0.128
   },
   "FULL STACK": {
-   "auroc": 0.996,
-   "recall": 0.937,
+   "auroc": 0.999,
+   "recall": 0.928,
    "fpr": 0.0
   }
  },

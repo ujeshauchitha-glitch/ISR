@@ -34,4 +34,4 @@
   60/60   NEW cloned voice from a trusted account -> not cleared
   28/28   NEW fake video from a trusted account -> not cleared
 
-1300/1300 scenario tests passed in 95 s
+1300/1300 scenario tests passed in 94 s

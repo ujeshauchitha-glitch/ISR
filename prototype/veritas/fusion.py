@@ -34,7 +34,8 @@ FEATURE_GROUPS = {
                 "fact_contradiction", "urgency", "campaign_accounts", "campaign_young_frac",
                 "obfuscation", "counter_speech", "ai_disclosed", "llm_leftover"],
     "image": ["diag_peak", "axis_peak", "spec_slope", "hf_drop", "res_autocorr", "noise_level",
-              "noise_brightness_corr", "block_min_ratio", "low_noise_frac", "synth_score"],
+              "noise_brightness_corr", "block_min_ratio", "low_noise_frac", "synth_score",
+                        "linear_score"],
     "audio": ["pitch_jitter", "hf_ratio_db", "band_4k_db", "pause_floor_db", "voiced_frac", "cutoff_khz"],
     "video": ["temporal_noise_ratio", "face_bg_noise_ratio", "ghost_frames", "interp_min_ratio", "transition_runs",
               "identity_drift", "blink_rate", "lipsync_offset_ms", "lipsync_corr"],
@@ -328,6 +329,9 @@ class Fusion:
                 and g("image.synth_score", -99) > self.image_limit):
             verdict, resolved = "UNCERTAIN", None
             rule = "the picture itself looks suspicious: a trusted account or harmless text cannot vouch for it"
+        if verdict == "AUTHENTIC" and not c2pa_cam and g("camera.claim_mismatch"):
+            verdict, resolved = "UNCERTAIN", None
+            rule = "credited to a newsroom whose registered camera did not take the picture: not cleared without a human"
         if verdict == "AUTHENTIC" and not c2pa_cam and (
                 g("similarity.known_video_match") or g("similarity.known_fake_near")):
             verdict, rule = "UNCERTAIN", "resembles a verified fake, but its genuine original would match too"

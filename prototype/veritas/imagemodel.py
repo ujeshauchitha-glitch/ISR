@@ -5,11 +5,12 @@ profile  - camera physics. Sensor noise grows with brightness, so the noise leve
            stand out even in dark or bright areas.
 cooc     - how neighbouring pixel differences occur together (steganalysis-style co-occurrence counts). Built from
            subtractions and table counts only.
-A logistic regression turns both into one score. It is trained on its own simulated picture bank, half of it
-re-shared (cropped, rescaled, recoloured, recompressed). The unseen generator family G3 is never in the bank.
+A small neural net and a logistic regression each turn both into one score. They are trained on their own simulated
+picture bank: every picture as made, plus three re-shares of it (cropped, rescaled, recoloured, recompressed). The unseen generator family G3 is never in the bank.
 """
 from __future__ import annotations
 
+import base64
 import functools
 
 import numpy as np
@@ -18,7 +19,7 @@ from .common import box_blur, gray, radial_spectrum
 
 OFFSET = 16384            # larger than any pixel difference used below
 BANK_KINDS = ("real", "real_denoised", "real_heavy", "G1", "G2", "splice")
-BANK_SEED, BANK_JOBS, BANK_PER_JOB = 91000, 160, 60
+BANK_SEED, BANK_JOBS, BANK_PER_JOB, BANK_RESHARES = 200000, 320, 30, 3
 
 
 def integ(a):
@@ -29,9 +30,9 @@ def win(I, k, s): return I[k:, k:][::s, ::s] - I[:-k, k:][::s, ::s] - I[k:, :-k]
 def noise_profile(img):
     g = gray(img).astype(np.float64); f = {}
     sm = box_blur(g, 5); res = g - box_blur(g, 3)
-    gy, gx = np.gradient(sm); tex = np.hypot(gy, gx); tex = box_blur(tex, 5)
+    gy, gx = np.gradient(sm); tex = np.sqrt(gx * gx + gy * gy); tex = box_blur(tex, 5)
     flat = (tex <= np.quantile(tex, .6)) & (sm > .04) & (sm < .96)
-    r2 = np.where(flat, res ** 2, 0.0); If, Ir, Ig = integ(flat.astype(float)), integ(r2), integ(np.where(flat, sm, 0))
+    r2 = np.where(flat, res * res, 0.0); If, Ir, Ig = integ(flat.astype(float)), integ(r2), integ(np.where(flat, sm, 0))
     # noise vs brightness on 8 x 8 windows
     n = win(If, 8, 4); ok = n >= 40
     v = win(Ir, 8, 4)[ok] / n[ok] + 1e-8; b = win(Ig, 8, 4)[ok] / n[ok]
@@ -42,15 +43,15 @@ def noise_profile(img):
             s = 1.4826 * np.median(np.abs(e)) + 1e-3; w = np.sqrt(1 / (1 + (e / (2 * s)) ** 2))
         f["nlf_slope"], f["nlf_scatter"], f["nlf_level"], f["nlf_range"] = c[0], np.log(s), c[1], x.std()
     else: c = np.array([0, np.log(v.mean()) if len(v) else -8]); f.update(nlf_slope=0, nlf_scatter=0, nlf_level=c[1], nlf_range=0)
-    exp = np.exp(c[0] * np.log(np.clip(sm, .04, .96)) + c[1]); Ie = integ(np.where(flat, exp, 0))
+    ex = np.exp(c[0] * np.log(sm[flat]) + c[1]); e0 = np.zeros_like(sm); e0[flat] = ex; Ie = integ(e0)     # noise the fit expects, flat areas only
     for k in (10, 16, 24):
         n = win(If, k, 2); ok = n >= .45 * k * k
         q = np.log((win(Ir, k, 2)[ok] + 1e-9) / (win(Ie, k, 2)[ok] + 1e-9)) if ok.any() else np.zeros(1)
         f[f"loc_min{k}"], f[f"loc_max{k}"], f[f"loc_sd{k}"] = q.min(), q.max(), q.std()
-    z = res[flat] / np.sqrt(exp[flat]); m2 = (z ** 2).mean(); f["kurt"] = np.log((z ** 4).mean() / m2 ** 2)
-    zf = np.where(flat, res / np.sqrt(exp), 0)
+    z = res[flat] / np.sqrt(ex); z2 = z * z; m2 = z2.mean(); f["kurt"] = np.log((z2 * z2).mean() / m2 ** 2)
+    zf = np.zeros_like(res); zf[flat] = z
     for dy, dx in ((0, 1), (1, 1), (0, 2), (2, 2), (0, 3), (0, 4)):
-        H = lambda dy, dx: (zf[:zf.shape[0] - dy, :zf.shape[1] - dx] * zf[dy:, dx:]).sum() / (flat[:zf.shape[0] - dy, :zf.shape[1] - dx] & flat[dy:, dx:]).sum() / m2
+        H = lambda dy, dx: np.einsum("ij,ij", zf[:zf.shape[0] - dy, :zf.shape[1] - dx], zf[dy:, dx:]) / np.count_nonzero(flat[:zf.shape[0] - dy, :zf.shape[1] - dx] & flat[dy:, dx:]) / m2
         f[f"ac{dy}{dx}"] = .5 * (H(dy, dx) + H(dx, dy))
     S = radial_spectrum(zf, 16); f.update({f"rs{i}": S[i] - S[4:].mean() for i in range(2, 16)})
     return f
@@ -59,12 +60,12 @@ def noise_profile(img):
 @functools.lru_cache(maxsize=16)
 def _levels(q, T):
     """Table: difference + OFFSET -> clip(round(difference / q), -T, T) + T."""
-    return (np.clip(np.round(np.arange(-OFFSET, OFFSET + 1) / q), -T, T) + T).astype(np.int64)
+    return (np.clip(np.round(np.arange(-OFFSET, OFFSET + 1) / q), -T, T) + T).astype(np.uint8)
 
 
 def cooc(d, q, T=2):
     """Joint counts of 3 neighbouring quantised differences, along and across; sign- and direction-symmetric."""
-    B = 2 * T + 1
+    B = 2 * T + 1                                                # T = 2: codes run to 124, so 8 bits are enough
     k = _levels(q, T).take(d + OFFSET)                       # table look-up instead of divide, round and clip
     h = np.bincount((k[:, :-2] * (B * B) + k[:, 1:-1] * B + k[:, 2:]).ravel(), minlength=B ** 3)
     h += np.bincount((k[:-2] * (B * B) + k[1:-1] * B + k[2:]).ravel(), minlength=B ** 3)
@@ -99,42 +100,92 @@ def features(img: np.ndarray, basic: dict) -> tuple[np.ndarray, dict]:
 
 
 class ImageModel:
-    """Logistic regression on standardised features; the physics part also enters squared."""
+    """Two scores from the same standardised features (the physics part also enters squared).
+
+    net     - a neural net with one hidden layer. Far better on known kinds of fake, above all once re-shared.
+    linear  - logistic regression. Weaker, but it holds up slightly better on generators it has never seen."""
+    HIDDEN, EPOCHS, BATCH, RATE, SMOOTH = 128, 25, 128, 1e-3, 0.02
+    ARRAYS = ("fill", "m0", "s0", "mu", "sd", "w", "W1", "W2")
 
     def _z(self, X):
         X = np.where(np.isfinite(X), X, self.fill)
         A = np.clip((X[:, :self.k] - self.m0) / self.s0, -5, 5) ** 2
-        return np.c_[np.clip((np.c_[X, A] - self.mu) / self.sd, -6, 6), np.ones(len(X))]
+        return np.c_[np.clip((np.c_[X, A] - self.mu) / self.sd, -6, 6), np.ones(len(X), np.float32)].astype(np.float32)
 
-    def fit(self, X, y, k: int, l2: float = 0.01):
-        X, y = np.asarray(X, float), np.asarray(y, float)
+    def fit(self, X, y, k: int, l2: float = 0.01, seed: int = 0):
+        X, y = np.array(X, np.float32), np.asarray(y, np.float32)
         self.k = k
-        X = np.where(np.isfinite(X), X, np.nan)
-        self.fill = np.nan_to_num(np.nanmean(X, 0))
+        X[~np.isfinite(X)] = np.nan
+        self.fill = np.nan_to_num(np.nanmean(X, 0, dtype=np.float64)).astype(np.float32)
         X = np.where(np.isnan(X), self.fill, X)
-        self.m0, self.s0 = X[y == 0, :k].mean(0), X[y == 0, :k].std(0) + 1e-9
+        real = X[y == 0, :k].astype(np.float64)
+        self.m0, self.s0 = real.mean(0).astype(np.float32), (real.std(0) + 1e-9).astype(np.float32)
         E = np.c_[X, np.clip((X[:, :k] - self.m0) / self.s0, -5, 5) ** 2]
-        self.mu, self.sd = E.mean(0), E.std(0) + 1e-6
+        self.mu = E.mean(0, dtype=np.float64).astype(np.float32)
+        self.sd = (E.std(0, dtype=np.float64) + 1e-6).astype(np.float32)
+        del E
         Z = self._z(X)
+        r = np.random.default_rng(seed)
+        self._fit_linear(Z, y, r.permutation(len(y))[:10000], l2)
+        self._fit_net(Z, y, r)
+        return self
+
+    def _fit_linear(self, Z, y, some, l2):
+        Z, y = Z[some].astype(np.float64), y[some].astype(np.float64)
         w = np.zeros(Z.shape[1])
         sw = np.where(y == 1, 0.5 / y.mean(), 0.5 / (1 - y.mean()))
         for _ in range(12):                                   # Newton steps
             p = 1 / (1 + np.exp(-np.clip(Z @ w, -30, 30)))
             H = (Z * (p * (1 - p) * sw + 1e-6)[:, None]).T @ Z / len(Z) + l2 * np.eye(len(w))
             w -= np.linalg.solve(H, Z.T @ ((p - y) * sw) / len(Z) + l2 * w)
-        self.w = w
-        return self
+        self.w = w.astype(np.float32)
 
-    def score(self, x) -> float:
-        return float(np.clip(self._z(np.atleast_2d(x)) @ self.w, -12, 12)[0])
+    def _fit_net(self, Z, y, r):
+        """Adam with a cosine learning rate, class-balanced logistic loss."""
+        n, d, h = len(Z), Z.shape[1], self.HIDDEN
+        P = [r.normal(0, np.sqrt(2 / d), (d, h)).astype(np.float32),
+             r.normal(0, 0.1 * np.sqrt(2 / h), (h + 1, 1)).astype(np.float32)]
+        M, V = [np.zeros_like(p) for p in P], [np.zeros_like(p) for p in P]
+        sw = np.where(y == 1, 0.5 / y.mean(), 0.5 / (1 - y.mean())).astype(np.float32)
+        goal = y * (1 - 2 * self.SMOOTH) + self.SMOOTH
+        steps, t = self.EPOCHS * (n // self.BATCH), 0
+        for _ in range(self.EPOCHS):
+            order = r.permutation(n)
+            for i in range(0, n - self.BATCH + 1, self.BATCH):
+                b = order[i:i + self.BATCH]
+                a0 = Z[b]
+                a1 = np.maximum(a0 @ P[0], 0)
+                out = (a1 @ P[1][:-1])[:, 0] + P[1][-1, 0]
+                g = ((1 / (1 + np.exp(-np.clip(out, -30, 30))) - goal[b]) * sw[b] / self.BATCH)[:, None]
+                G = [a0.T @ ((g @ P[1][:-1].T) * (a1 > 0)), np.r_[a1.T @ g, g.sum(0, keepdims=True)]]
+                t += 1
+                rate = self.RATE * 0.5 * (1 + np.cos(np.pi * t / steps))
+                for j in (0, 1):
+                    M[j] += np.float32(0.1) * (G[j] - M[j])
+                    V[j] += np.float32(0.001) * (G[j] * G[j] - V[j])
+                    P[j] -= np.float32(rate) * (M[j] / np.float32(1 - 0.9 ** t)
+                                                / (np.sqrt(V[j] / np.float32(1 - 0.999 ** t)) + np.float32(1e-8)))
+        self.W1, self.W2 = P
+
+    def scores(self, X):
+        """(net, linear), each above 0 when the picture looks synthetic or edited."""
+        Z = self._z(np.atleast_2d(X))
+        net = (np.maximum(Z @ self.W1, 0) @ self.W2[:-1])[:, 0] + self.W2[-1, 0]
+        return np.clip(net, -12, 12), np.clip(Z @ self.w, -12, 12)
+
+    def score(self, x) -> tuple[float, float]:
+        net, lin = self.scores(x)
+        return float(net[0]), float(lin[0])
 
     def to_dict(self):
-        return dict(k=self.k, **{n: np.round(getattr(self, n), 9).tolist() for n in ("fill", "m0", "s0", "mu", "sd", "w")})
+        a = {n: getattr(self, n).astype("<f4") for n in self.ARRAYS}
+        return dict(k=self.k, **{n: [list(v.shape), base64.b64encode(v.tobytes()).decode()] for n, v in a.items()})
 
     @classmethod
     def from_dict(cls, d):
         m = cls()
         m.k = d["k"]
-        for n in ("fill", "m0", "s0", "mu", "sd", "w"):
-            setattr(m, n, np.array(d[n]))
+        for n in cls.ARRAYS:
+            shape, data = d[n]
+            setattr(m, n, np.frombuffer(base64.b64decode(data), "<f4").reshape(shape))
         return m

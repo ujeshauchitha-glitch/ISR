@@ -1,7 +1,7 @@
 {
  "total": 1300,
  "passed": 1300,
- "seconds": 95,
+ "seconds": 94,
  "scenarios": {
   "invisible watermark, not disclosed -> FAKE": {
    "passed": 60,

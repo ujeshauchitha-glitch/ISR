@@ -150,6 +150,22 @@ class HashTables:
         return pos, np.concatenate(dist)[first]
 
 
+_last_query: tuple = (None, None, 0)
+
+
+def _query(img: np.ndarray) -> tuple[np.ndarray, int]:
+    """(32 x 32 colour cell averages, hash) of a picture; remembered, because two databases are asked in a row."""
+    global _last_query
+    src, Q, code = _last_query
+    if src is not img:
+        q = to_rgb8(img).astype(np.uint16)
+        q = q[::4] + q[1::4] + q[2::4] + q[3::4]                       # whole-number sums: exact and quick
+        Q = (q[:, ::4] + q[:, 1::4] + q[:, 2::4] + q[:, 3::4]) / 16.0
+        code = int(_hash(Q.mean(2)))
+        _last_query = (img, Q, code)
+    return Q, code
+
+
 class CropIndex:
     def __init__(self):
         self.cases: list = []                  # (payload, colour 128 x 128 uint8)
@@ -169,9 +185,8 @@ class CropIndex:
     def search(self, img: np.ndarray) -> Match | None:
         if not self.cases:
             return None
-        q = to_rgb8(img)
-        Q = q.reshape(32, 4, 32, 4, 3).mean((1, 3), dtype=np.float64)
-        hit, d = self.hashes.near(int(_hash(Q.mean(2))))
+        Q, code = _query(img)
+        hit, d = self.hashes.near(code)
         if not len(hit):
             return None
         hit = hit[np.argsort(d, kind="stable")]
