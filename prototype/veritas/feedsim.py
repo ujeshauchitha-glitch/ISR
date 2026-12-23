@@ -375,15 +375,17 @@ def _bandpass_noise(rng, n, lo, hi):
 
 
 def make_voice(rng: np.random.Generator, kind: str, dur: float = 3.0, env: np.ndarray | None = None,
-               wm: str | None = None):
-    """kind: real | real_phone | clone_v1 | clone_v2.  Returns (wave, syllable envelope)."""
+               wm: str | None = None, spec: dict | None = None):
+    """kind: real | real_phone | clone_v1 | clone_v2 | custom (a made-up vocoder described by spec: tremor, shimmer,
+    cutoff, floor_db).  Returns (wave, syllable envelope)."""
     n = int(dur * SR)
     if env is None:
         env = _syllable_envelope(rng, n)
     t = np.arange(n) / SR
     f0 = rng.uniform(95, 210) * (1 + 0.08 * np.sin(2 * np.pi * rng.uniform(0.2, 0.6) * t + rng.uniform(0, 6)))
     tremor_sd = {"real": rng.uniform(0.010, 0.022), "real_phone": rng.uniform(0.010, 0.022),
-                 "clone_v1": rng.uniform(0.0015, 0.004), "clone_v2": rng.uniform(0.006, 0.010)}[kind]
+                 "clone_v1": rng.uniform(0.0015, 0.004), "clone_v2": rng.uniform(0.006, 0.010),
+                 "custom": (spec or {}).get("tremor", 0.0)}[kind]
     trem = _lowpass(rng.normal(size=n), 18.0, 4.0)
     trem = trem / (trem.std() + 1e-9) * tremor_sd
     f0 = f0 * (1 + trem)
@@ -395,7 +397,7 @@ def make_voice(rng: np.random.Generator, kind: str, dur: float = 3.0, env: np.nd
         fk = k * f0.mean()
         g = sum(np.exp(-((fk - Fi) / 220) ** 2) * w for Fi, w in zip(F, (1.0, 0.6, 0.35))) + 0.08
         wave += (k ** -0.9) * g * np.sin(k * phase)
-    shimmer = 1 + (_lowpass(rng.normal(size=n), 30, 4) * (0.06 if kind.startswith("real") else 0.01))
+    shimmer = 1 + (_lowpass(rng.normal(size=n), 30, 4) * (0.06 if kind.startswith("real") else spec["shimmer"] if spec else 0.01))
     wave = wave / (np.abs(wave).max() + 1e-9) * env * shimmer
     # fricatives / aspiration: broadband high-frequency noise bursts at some syllable onsets
     onsets = np.where((env[1:] > 0.05) & (env[:-1] <= 0.05))[0]
@@ -415,6 +417,8 @@ def make_voice(rng: np.random.Generator, kind: str, dur: float = 3.0, env: np.nd
     elif kind == "clone_v1":
         wave = _lowpass(wave, rng.uniform(5000, 6000), 30)                     # band-limited vocoder
         wave += rng.normal(size=n) * 10 ** (-85 / 20)
+    elif kind == "custom":
+        wave = _lowpass(wave, spec["cutoff"], 30) + rng.normal(size=n) * 10 ** (spec["floor_db"] / 20)
     elif kind == "clone_v2":   # UNSEEN: better vocoder, noise gated to speech (digital silence in pauses)
         wave = _lowpass(wave, rng.uniform(6800, 7400), 30)
         gate = (gaussian_1d(env, 400) > 0.02).astype(float)
@@ -433,12 +437,16 @@ def gaussian_1d(x: np.ndarray, sigma: float) -> np.ndarray:
 
 # ----------------------------------------------------------------------------- video synthesis
 
-def make_video(rng: np.random.Generator, kind: str, wm_audio_rng: random.Random | None = None):
+def make_video(rng: np.random.Generator, kind: str, wm_audio_rng: random.Random | None = None,
+               span: tuple | None = None, voice: str | None = None):
     """kind: real | real_crossfade | real_lowq | lipsync | faceswap | fullsynth.
+    span = (first, end) frame: only this part of an otherwise genuine shot is manipulated. voice overrides the voice.
     Returns (frames uint8 [T,H,W,3], audio float32, info)."""
     T = int(FPS * VID_SEC)
     n_audio = int(VID_SEC * SR)
     voice_kind = {"fullsynth": "clone_v2", "lipsync": rng.choice(["clone_v1", "real"])}.get(kind, "real")
+    voice_kind = voice or ("real" if span else voice_kind)
+    altered = lambda t: span is None or span[0] <= t < span[1]
     vendor = None
     if voice_kind in AUDIO_WM_POLICY and wm_audio_rng is not None:
         v, share = AUDIO_WM_POLICY[voice_kind]
@@ -447,6 +455,8 @@ def make_video(rng: np.random.Generator, kind: str, wm_audio_rng: random.Random 
     # mouth opening follows the audio envelope with a lag (lip-sync fakes lag a lot)
     lag_ms = rng.uniform(0, 40) if kind != "lipsync" else rng.choice([-1, 1]) * rng.uniform(160, 380)
     tt = (np.arange(T) / FPS - lag_ms / 1000.0)
+    if span is not None and kind == "lipsync":
+        tt = np.where([altered(t) for t in range(T)], tt, np.arange(T) / FPS - 0.02)
     idx = np.clip((tt * SR).astype(int), 0, n_audio - 1)
     env_s = gaussian_1d(env, 300)
     mouth = np.clip(env_s[idx], 0, 1)
@@ -457,7 +467,7 @@ def make_video(rng: np.random.Generator, kind: str, wm_audio_rng: random.Random 
     yy, xx = np.mgrid[0:VID, 0:VID].astype(float)
     noise_a = rng.uniform(5e-4, 1.2e-3) if kind != "real_lowq" else rng.uniform(1.5e-3, 3e-3)
     blink_times = []
-    if kind != "fullsynth":
+    if kind != "fullsynth" or span is not None:
         tb = rng.uniform(0.2, 1.5)
         while tb < VID_SEC:
             blink_times.append(tb)
@@ -483,7 +493,7 @@ def make_video(rng: np.random.Generator, kind: str, wm_audio_rng: random.Random 
         mh = 0.6 + 4.2 * mouth[t]
         img[((yy - (cy + 8)) / mh) ** 2 + ((xx - cx) / 5) ** 2 < 1] = 0.18
         sig = np.sqrt(noise_a * np.clip(img, 0, 1) + 2e-5)
-        if kind == "fullsynth":
+        if kind == "fullsynth" and altered(t):
             nz = frozen * sig                                   # same "noise" every frame
         else:
             nz = rng.normal(size=img.shape) * sig
@@ -493,10 +503,10 @@ def make_video(rng: np.random.Generator, kind: str, wm_audio_rng: random.Random 
     for t in range(T):
         drift = 0.0
         fns = 1.0
-        if kind == "faceswap":
+        if kind == "faceswap" and altered(t):
             fns = rng.uniform(0.12, 0.3)
             drift = 0.06 * np.sin(2 * np.pi * t / T * rng.uniform(1.5, 2.5))
-        if kind == "lipsync":
+        if kind == "lipsync" and altered(t):
             fns = 0.75
         if cross_at is not None and t >= cross_at:
             a = min((t - cross_at) / 8.0, 1.0)
@@ -507,7 +517,7 @@ def make_video(rng: np.random.Generator, kind: str, wm_audio_rng: random.Random 
         else:
             frames[t] = render(t, bg, skin, fns, drift)
     ghosts = []
-    if kind == "faceswap":
+    if kind == "faceswap" and span is None:
         for g in rng.choice(np.arange(5, T - 5), size=rng.integers(2, 5), replace=False):
             frames[g] = 0.5 * (frames[g - 1] + frames[g + 1])
             ghosts.append(int(g))
@@ -809,7 +819,7 @@ def generate_feed(seed: int, n_items: int = 300, split: str = "train", duration:
     for c in range(n_campaigns):
         fid, base = rng_py.choice(false_claims)
         t0 = rng_py.uniform(0.1, 0.8) * duration
-        share_img = gen_image(rng_py.choice(img_fakes), with_mark=False)[0] if rng_py.random() < 0.5 else None
+        share_img, share_wm = gen_image(rng_py.choice(img_fakes), with_mark=False)[:2] if rng_py.random() < 0.5 else (None, None)
         for j in range(8):
             txt = llm_leftover(paraphrase(rng_py, base), 0.12)
             if rng_py.random() < obf_share:
@@ -818,7 +828,7 @@ def generate_feed(seed: int, n_items: int = 300, split: str = "train", duration:
             if share_img is not None:
                 kw = dict(media_kind="image", image=perturb_repost(rng, share_img).astype(np.float32))
             add(rng_py.choice(["chirp", "relay"]), rng_py.choice(bots), txt,
-                dict(label="fake", type="campaign", fact=fid, campaign=c),
+                dict(label="fake", type="campaign", fact=fid, campaign=c, wm=share_wm),
                 ts=t0 + j * rng_py.uniform(10, 70), **kw)
 
     items.sort(key=lambda it: it.ts)

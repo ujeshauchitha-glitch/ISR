@@ -120,10 +120,11 @@ def state_json():
     counts = {}
     for c in cases:
         counts[c.verdict] = counts.get(c.verdict, 0) + 1
+    labels = [case_summary(c) for c in cases if c.lane == "label"][-40:][::-1]
     watching = sum(c.lane == "watch" for c in cases)
     ag = STATE["agent"]
     return dict(sim_now=round(w.sim_now if w else 0), total=w.total if w else 0, seen=w.seen if w else {},
-                processed=len(cases), counts=counts, flags=flags[:40], review=review[:25], watching=watching,
+                processed=len(cases), counts=counts, flags=flags[:40], review=review[:25], watching=watching, labels=labels,
                 ticker=[case_summary(c) for c in cases[-25:]][::-1], feedback=len(STATE["feedback"]),
                 drift=ag.drift.status() if ag else {})
 
@@ -138,7 +139,9 @@ def case_json(cid):
              decision=dict(p_fake=c.decision["p_fake"], prediction_set=c.decision["prediction_set"],
                            qhat=c.decision["qhat"], rule=c.decision["rule"], agreeing=c.decision["agreeing_types"],
                            novelty_p=c.decision.get("novelty_p", 1.0), stress=c.decision.get("stress"),
+                           found=c.decision.get("found", {}), says=c.decision.get("message"),
                            group_contrib={k: round(v, 2) for k, v in c.decision["group_contrib"].items()}),
+             seconds=len(it.audio) / SR if it.audio is not None else len(it.frames) / FPS if it.frames is not None else 0,
              account=dict(handle=it.account.handle, age_days=it.account.age_days, followers=it.account.followers,
                           verified=it.account.verified),
              siblings=[s.item.id for s in STATE["cases"].values() if s.campaign_key == c.campaign_key][:20])

@@ -22,11 +22,15 @@ import re
 
 from .common import (abs_fft2, neighbour_corr, box_blur, gray, hamming, jaccard, noise_residual, phash, radial_spectrum,
                      shingles, verify_manifest, content_digest, tokens, normalize_text, obfuscation_count,
-                     wm_image_zs, wm_audio_z, prnu_zs)
+                     wm_image_rescaled_zs, wm_image_zs, wm_audio_z, prnu_zs)
 from .imagemodel import features as picture_features
+from .message import read as read_message, without_chatbot
+from .sections import ranges, video_signals, video_windows, voice_windows
 from .feedsim import (thumb, IPTC_AI, VISIBLE_MARKS, AUDIO_WM_KEYS, CAMERA_REGISTRY, DEBUNKED, FPS, IMAGE_WM_KEYS, SR, TRUSTED_ISSUERS,
                       VERIFIED_FACTS)
 
+WM_RESCALED_Z = 6.5      # 63 tries per picture instead of 3; the highest of 480 unmarked pictures was 5.4
+WM_SIZES = range(100, 121)
 WM_MATCH_Z = 8.0         # chance level stays below ~5 (phase-only correlation over all tile offsets)
 PRNU_MATCH_Z = 4.5       # chance level ~N(0,1) per enrolled camera
 
@@ -48,6 +52,16 @@ class ToolResult:
     facts: list = field(default_factory=list)
     ms: float = 0.0
     note: str = ""
+    signals: dict = field(default_factory=dict)      # per-frame measurements, for the section-by-section check
+    message: object = None                           # what the post says (message.py), from the context check
+
+
+class NothingToMeasure(ValueError):
+    """Blank picture, silent recording: no evidence either way."""
+
+
+def silent(wave) -> bool:
+    return wave is None or len(wave) < 8000 or float(np.std(wave)) < 1e-5
 
 
 def _timed(fn):
@@ -215,6 +229,23 @@ def watermark_check(item) -> ToolResult:
     return r
 
 
+@_timed
+def watermark_rescaled(item, found: float = 0.0) -> ToolResult:
+    """Looks for watermarks that a crop-and-rescale has stretched out of step. Only run on pictures that look
+    suspicious, because it is slower. found: strength of the direct match."""
+    r = ToolResult("watermark_rescaled", "watermark")
+    zs = dict(zip(IMAGE_WM_KEYS, wm_image_rescaled_zs(item.image, IMAGE_WM_KEYS.values(), WM_SIZES)))
+    v, (z, size) = max(zs.items(), key=lambda t: t[1][0])
+    r.note = f"strongest z={z:.1f} at {size} px"
+    if z >= WM_RESCALED_Z:
+        r.features.update(img_z=max(z, found), detected=1.0)
+        r.facts.append(Fact(f"An invisible watermark registered to the AI generator '{v}' was found after undoing a crop and "
+                            f"rescale (original about {size} px wide; detection strength z = {z:.1f}; unrelated media stay "
+                            f"below about 5.5). This media was made by that generator.",
+                            f"image, published {v} detector key", etype="watermark"))
+    return r
+
+
 # ============================================================================ camera fingerprint
 _CREDIT = re.compile(r"(?:via|photo|credit|source)\s*:?\s*@?([a-z_]+)", re.I)
 
@@ -351,6 +382,8 @@ def image_forensics(img: np.ndarray, model=None) -> ToolResult:
     f = r.features
     n = img.shape[0]
     res = noise_residual(img)
+    if res.std() < 1e-4:
+        raise NothingToMeasure("blank picture")
     F = abs_fft2(res)
     base = np.median(F[_high_freq(*F.shape)])
     f["diag_peak"] = _peak_ratio(F, [(n // 2, n // 2), (n // 4, n // 4), (n // 4, 3 * n // 4)], base)
@@ -402,7 +435,7 @@ def _frames(x, L, H):
 
 
 class _Sound:
-    """Measurements of one recording. The quick pass tracks pitch on part of the frames; the full pass adds the rest."""
+    """Measurements of one recording."""
     L, H = 640, 160
 
     def __init__(self, wave):
@@ -439,7 +472,7 @@ _last_sound = None
 
 
 def _sound(wave) -> _Sound:
-    """The latest recording is remembered, so going from the quick to the full pass repeats nothing."""
+    """The latest recording is remembered, so measuring it twice repeats nothing."""
     global _last_sound
     s = _last_sound
     if s is None or s.wave is not wave:
@@ -448,15 +481,17 @@ def _sound(wave) -> _Sound:
 
 
 @_timed
-def audio_forensics(wave: np.ndarray, quick: bool = False) -> ToolResult:
-    """quick: pitch is tracked on a quarter of the speech (runs of 12 frames); the rest is unchanged."""
-    r = ToolResult("quick_audio" if quick else "audio_forensics", "artifact")
+def audio_forensics(wave: np.ndarray, model=None, limit: float | None = None) -> ToolResult:
+    """model, limit: the learned section-by-section check and the score genuine recordings stay below."""
+    r = ToolResult("audio_forensics", "artifact")
     f = r.features
+    if silent(wave):
+        raise NothingToMeasure("no sound")
     snd = _sound(wave)
     H, rms_db, band = snd.H, snd.rms_db, snd.band
     top = np.quantile(rms_db, 0.95)
     voiced = rms_db > top - 18
-    lf0 = np.log(snd.pitch(voiced & (np.arange(len(voiced)) // 12 % 4 == 0) if quick else voiced))
+    lf0 = np.log(snd.pitch(voiced))
     rel = lf0[1:-1] - 0.5 * (lf0[:-2] + lf0[2:])   # curvature of the pitch track = micro-variation
     rel = rel[np.abs(rel) < 0.15]                  # also drops NaN: a neighbour without a pitch
     f["pitch_jitter"] = float(np.log10(1.4826 * np.median(np.abs(rel)) + 1e-5)) if len(rel) > 10 else -2.0
@@ -485,7 +520,34 @@ def audio_forensics(wave: np.ndarray, quick: bool = False) -> ToolResult:
     if len(rel) > 10:
         r.facts.append(Fact(f"Measured pitch micro-variation (jitter) = {10 ** f['pitch_jitter'] * 100:.2f}% between "
                             f"neighbouring 10 ms frames.", "voiced segments", suspicious=False))
+    S = np.abs(np.fft.rfft(snd.fr * np.hanning(snd.L), axis=1)) ** 2
+    fq = np.fft.rfftfreq(snd.L, 1 / SR)
+    e = [10 * np.log10(S[:, (fq >= lo) & (fq < hi)].sum(1) + 1e-9) for lo, hi in ((300, 4000), (4000, 5500), (5500, 7800))]
+    r.signals = dict(f0=snd.f0, rms_db=rms_db, bands=np.stack(e, 1))
+    if model is not None:
+        _judge_sections(r, voice_windows, model, limit, H / SR, "voice", "The voice in this stretch is too regular for a "
+                        "live speaker: its pitch and loudness lack the small irregularities of real vocal cords")
     return r
+
+
+def _judge_sections(r, measure, model, limit, unit, what, why):
+    """Score every window; the most suspicious one speaks for the file, and the stretches over the limit are located."""
+    W, X = measure(**r.signals) if what == "voice" else measure(r.signals)
+    s = model.judge(W, X)
+    r.features["section_score"] = float(s.max())
+    r.features["section_share"] = 0.0
+    if limit is not None and s.max() > limit:
+        cut = max(limit, float(s.max()) - 3)                         # leave out windows that only touch the edited part
+        total = W[0][1]
+        short = [w for w, v in zip(W[1:], s[1:]) if v > cut] or [W[int(np.argmax(s))]]
+        found = ranges(short, total)
+        share = sum(b - a for a, b in found) / total
+        r.features["section_share"] = float(share)
+        where = ", ".join(f"{a * unit:.1f}-{b * unit:.1f} s" for a, b in found[:4])
+        r.signals["found"] = [(a * unit, b * unit) for a, b in found]
+        r.facts.insert(0, Fact(f"{why} (score {s.max():.1f}; the most suspicious stretch of a genuine file stays below "
+                               f"{limit:.1f}). About {share:.0%} of the {'recording' if what == 'voice' else 'video'} is "
+                               f"affected.", where))
 
 
 # ============================================================================ video forensics
@@ -525,26 +587,38 @@ def _face_component(sk: np.ndarray) -> np.ndarray:
     return comp
 
 
+def _find_face(med: np.ndarray) -> np.ndarray:
+    """The skin area in the middle of the picture. A skin-coloured background must not count as face, so after a first
+    look by general skin colour the area is limited to the colour this particular face has."""
+    n = med.shape[0]
+    sk = _skin(med)
+    c = slice(n // 2 - n // 7, n // 2 + n // 7)
+    mid = med[c, c][sk[c, c]]
+    if len(mid) >= 40:
+        own = np.abs(med - np.median(mid, 0)).max(2) < 0.1
+        comp = _face_component(own)
+        if comp.sum() >= 60:
+            return comp
+    return _face_component(sk)
+
+
 class _Clip:
-    """Grey frames and their noise. The quick pass prepares a quarter of the frames; the full pass adds the rest."""
+    """Grey frames and their noise."""
 
     def __init__(self, frames_u8):
-        self.frames = frames_u8
-        T, n = frames_u8.shape[:2]
-        self.G, self.R = np.empty((T, n, n), np.float32), np.empty((T, n, n))
-        self.done = np.zeros(T, bool)
+        self.frames, self.G, self.R = frames_u8, None, None
 
-    def need(self, sel):
-        todo = sel[~self.done[sel]]
-        for i in range(0, len(todo), 16):              # 16 frames at a time: few calls, still inside the CPU cache
-            b = todo[i:i + 16]
-            a = self.frames[b]
-            g = (a[..., 0].astype(np.uint16) + a[..., 1] + a[..., 2]) / np.float32(765)
-            self.G[b] = g
-            g = g.astype(np.float64)
-            self.R[b] = g - box_blur(g, 3)
-        self.done[todo] = True
-        return (self.G, self.R) if len(sel) == len(self.G) else (self.G[sel], self.R[sel])
+    def measure(self):
+        if self.G is None:
+            T, n = self.frames.shape[:2]
+            self.G, self.R = np.empty((T, n, n), np.float32), np.empty((T, n, n))
+            for i in range(0, T, 16):                  # 16 frames at a time: few calls, still inside the CPU cache
+                a = self.frames[i:i + 16]
+                g = (a[..., 0].astype(np.uint16) + a[..., 1] + a[..., 2]) / np.float32(765)
+                self.G[i:i + 16] = g
+                g = g.astype(np.float64)
+                self.R[i:i + 16] = g - box_blur(g, 3)
+        return self.G, self.R
 
 
 _last_clip = None
@@ -558,19 +632,23 @@ def _clip(frames_u8) -> _Clip:
     return c
 
 
+# A dubbed deepfake moves its lips WITH the voice, only shifted in time (match about 0.95). A narrator's voice matches at
+# no shift (about 0.3).
+LIP_MATCH = 0.6
+
+
 @_timed
-def video_forensics(frames_u8: np.ndarray, audio: np.ndarray | None, quick: bool = False) -> ToolResult:
-    """quick: noise is measured on a quarter of the frames (neighbouring pairs), but blended frames, blinks and
-    lip-sync are still checked on EVERY frame, because a face swap may show in one or two frames only."""
-    r = ToolResult("quick_video" if quick else "video_forensics", "artifact")
+def video_forensics(frames_u8: np.ndarray, audio: np.ndarray | None, model=None,
+                    limit: float | None = None) -> ToolResult:
+    """Every frame is measured, because a manipulation may show in a short stretch or in one or two frames only.
+    model, limit: the learned section-by-section check and the score genuine clips stay below."""
+    r = ToolResult("video_forensics", "artifact")
     f = r.features
     T, n = frames_u8.shape[:2]
-    sel = np.flatnonzero(np.arange(T) % 8 < 2) if quick else np.arange(T)
-    K = len(sel)
-    pairs = np.flatnonzero(np.diff(sel) == 1)
-    med = _median_u8(frames_u8[sel])
-    sk = _face_component(_skin(med))
-    if sk.sum() < 30:
+    med = _median_u8(frames_u8)
+    sk = _find_face(med)
+    face = sk.sum() >= 30
+    if not face:
         sk = np.zeros((n, n), bool)
         sk[n // 4:3 * n // 4, n // 4:3 * n // 4] = True
     ys, xs = np.where(sk)
@@ -578,12 +656,17 @@ def video_forensics(frames_u8: np.ndarray, audio: np.ndarray | None, quick: bool
     cy, cx = (y0 + y1) / 2, (x0 + x1) / 2
     bgmask = np.ones((n, n), bool)
     bgmask[max(0, y0 - 3):y1 + 4, max(0, x0 - 3):x1 + 4] = False
-    G, R = _clip(frames_u8).need(sel)
+    if bgmask.sum() < 60:                              # a face that fills the frame: use whatever is not face
+        bgmask = ~sk
+        if bgmask.sum() < 60:
+            bgmask[:] = False
+            bgmask[:4] = bgmask[-4:] = True
+    G, R = _clip(frames_u8).measure()
     res_med = noise_residual(med)
     Gb, Rb = G[:, bgmask], R[:, bgmask]
     noise_t = (Rb - res_med[bgmask]).std(1)
     # temporal noise: is the "sensor noise" alive (changes every frame) or frozen?
-    tdiff = np.median((Gb[pairs + 1] - Gb[pairs]).std(1)) / np.sqrt(2)
+    tdiff = np.median((Gb[1:] - Gb[:-1]).std(1)) / np.sqrt(2)
     spatial = np.median(Rb.std(1))
     f["temporal_noise_ratio"] = float(np.log10(tdiff / (spatial + 1e-6) + 1e-4))
     # face vs background noise, measured on two flat cheek patches (below the eyes, beside the mouth) and
@@ -601,20 +684,20 @@ def video_forensics(frames_u8: np.ndarray, audio: np.ndarray | None, quick: bool
     bright = max(float(G[:, cheek].mean()), 1e-3) / max(float(Gb.mean()), 1e-3)
     f["face_bg_noise_ratio"] = float(np.log10(np.median(cheeks) / (np.median(noise_t) * np.sqrt(bright) + 1e-6) + 1e-4))
     # ghost frames: isolated drops in per-frame noise (two frames averaged together)
-    ratio = np.ones(K)
-    if not quick and T > 6:                # frames with three neighbours on both sides, all at once
+    ratio = np.ones(T)
+    if T > 6:                # frames with three neighbours on both sides, all at once
         w = np.lib.stride_tricks.sliding_window_view(noise_t, 7)
         ratio[3:-3] = noise_t[3:-3] / (np.median(w[:, [0, 1, 2, 4, 5, 6]], axis=1) + 1e-9)
-    for t in () if quick else [t for t in range(T) if t < 3 or t >= T - 3 or T <= 6]:
+    for t in [t for t in range(T) if t < 3 or t >= T - 3 or T <= 6]:
         nb = np.r_[noise_t[max(0, t - 3):t], noise_t[t + 1:t + 4]]
         ratio[t] = noise_t[t] / (np.median(nb) + 1e-9)
     dips = (ratio < 0.8) & (noise_t > 0.004)          # need measurable noise to call a dip
     ghosts, transitions = [], []
     t = 0
-    while t < K:
+    while t < T:
         if dips[t]:
             u = t
-            while u + 1 < K and dips[u + 1]:
+            while u + 1 < T and dips[u + 1]:
                 u += 1
             if u - t + 1 <= 2:
                 ghosts.append(t)
@@ -626,11 +709,7 @@ def video_forensics(frames_u8: np.ndarray, audio: np.ndarray | None, quick: bool
     # Ghost frames, exact test: a blended frame is (almost) the average of its two neighbours, so its
     # interpolation residual collapses. Independent real frames, cross-fades (each frame has its own noise)
     # and heavy compression do not produce this.
-    if quick:                              # integer version on the green channel, every second row: adds only
-        g = frames_u8[:, ::2, :, 1].astype(np.int16)
-        e = np.abs(g[1:-1] + g[1:-1] - g[:-2] - g[2:]).mean((1, 2))
-    else:
-        e = np.abs(G[1:-1] - 0.5 * (G[:-2] + G[2:])).mean((1, 2))
+    e = np.abs(G[1:-1] - 0.5 * (G[:-2] + G[2:])).mean((1, 2))
     ir = e / (np.median(e) + 1e-9)
     ghosts = [int(t + 1) for t in np.where(ir < 0.65)[0]]
     f["ghost_frames"] = float(len(ghosts))
@@ -646,25 +725,25 @@ def video_forensics(frames_u8: np.ndarray, audio: np.ndarray | None, quick: bool
                             f"editing cross-fade, so not counted as manipulation.", f"{a / FPS:.2f}-{b / FPS:.2f}s",
                             suspicious=False))
     # identity drift: face colour / width wobble over time
-    some = frames_u8 if K == T else frames_u8[sel]
-    col = some[:, sk].mean(1) / 255
-    widths = _skin(some[:, int(cy)].astype(np.float32) / 255).sum(1).astype(float)
+    col = frames_u8[:, sk].mean(1) / 255
+    widths = _skin(frames_u8[:, int(cy)].astype(np.float32) / 255).sum(1).astype(float)
     f["identity_drift"] = float(np.log10(col.std(0).mean() + widths.std() / (widths.mean() + 1e-6) * 0.05 + 1e-4))
     # blinks from eye-region darkness
-    grey = (lambda ys, xs: (frames_u8[:, ys, xs].astype(np.float32) / 255).mean(3)) if quick else (lambda ys, xs: G[:, ys, xs])
-    eye = (grey(slice(int(cy - 8), int(cy - 2)), slice(int(cx - 9), int(cx + 10))) < 0.25).mean((1, 2))
+    eye = (G[:, int(cy - 8):int(cy - 2), int(cx - 9):int(cx + 10)] < 0.25).mean((1, 2))
     closed = eye < 0.45 * np.median(eye) if np.median(eye) > 0 else np.zeros(T, bool)
     blinks = int(np.sum(closed[1:] & ~closed[:-1]))
     f["blink_rate"] = float(blinks / (T / FPS) * 60)
     # lip-sync: mouth opening vs audio loudness
-    mouth = (grey(slice(int(cy + 4), int(cy + 15)), slice(int(cx - 6), int(cx + 7))) < 0.3).mean((1, 2))
-    f["lipsync_offset_ms"], f["lipsync_corr"] = 0.0, 0.0
-    if audio is not None and mouth.std() > 1e-4:
+    mouth = (G[:, int(cy + 4):int(cy + 15), int(cx - 6):int(cx + 7)] < 0.3).mean((1, 2))
+    aenv = np.zeros(T)
+    if audio is not None:
         hop = SR // FPS
         if len(audio) >= T * hop:
             aenv = np.sqrt((audio[:T * hop].astype(np.float64).reshape(T, hop) ** 2).mean(1) + 1e-12)
         else:
-            aenv = np.array([np.sqrt((audio[t * hop:(t + 1) * hop].astype(np.float64) ** 2).mean() + 1e-12) for t in range(T)])
+            aenv = np.array([np.sqrt((audio[t * hop:(t + 1) * hop].astype(np.float64) ** 2).mean() + 1e-12)
+                             if len(audio) > t * hop else 0.0 for t in range(T)])
+    if audio is not None and mouth.std() > 1e-4:
         a = (aenv - aenv.mean()) / (aenv.std() + 1e-9)
         m = (mouth - mouth.mean()) / (mouth.std() + 1e-9)
         lags = np.arange(-12, 13)
@@ -674,20 +753,44 @@ def video_forensics(frames_u8: np.ndarray, audio: np.ndarray | None, quick: bool
         if 0 < i < len(cc) - 1:
             off = 0.5 * (cc[i - 1] - cc[i + 1]) / (cc[i - 1] - 2 * cc[i] + cc[i + 1] + 1e-12)
         lag_ms = (lags[i] + off) * 1000 / FPS
-        f["lipsync_offset_ms"] = float(abs(lag_ms))
-        f["lipsync_corr"] = float(cc[i])
-        if abs(lag_ms) > 120 and cc[i] > 0.3:
+        if cc[i] >= LIP_MATCH:
+            f["lipsync_offset_ms"], f["lipsync_corr"] = float(abs(lag_ms)), float(cc[i])
+        elif aenv.std() > 1e-4:
+            r.facts.append(Fact("The voice does not follow the lips at any time shift: it belongs to a narrator or another "
+                                "speaker. That is ordinary in reports, so it counts neither way.", "whole clip", suspicious=False))
+        if abs(lag_ms) > 120 and cc[i] >= LIP_MATCH:
             r.facts.append(Fact(f"Lip movement is out of step with the voice by {abs(lag_ms):.0f} ms "
                                 f"({'lips lag' if lag_ms > 0 else 'lips lead'}); natural speech stays within ~60 ms.",
                                 "whole clip, mouth region vs audio loudness"))
+    step = (Gb[1:] - Gb[:-1]).std(1) / np.sqrt(2)
+    # plain skin only: no eyes, mouth or outline, so what moves here is grain or flicker
+    flat = er & ~((np.abs(yy_ - (cy - 5)) < 5) & (np.abs(xx_ - cx) < 11)) & ~((np.abs(yy_ - (cy + 8)) < 7) & (np.abs(xx_ - cx) < 8))
+    if flat.sum() < 30:
+        flat = er if er.sum() >= 30 else sk
+    Gf = G[:, flat]
+    fstep = (Gf[1:] - Gf[:-1]).std(1) / np.sqrt(2)
+    tone = frames_u8[:, flat].mean(1) / 255                      # mean skin colour of every frame
+    rows = _skin(frames_u8[:, max(int(cy) - 3, 0):int(cy) + 4].astype(np.float32) / 255).sum(2).mean(1)
+    r.signals = video_signals(cheeks, noise_t, np.r_[step, step[-1]], np.r_[1.0, ir, 1.0], mouth, aenv, col, widths,
+                              np.r_[fstep, fstep[-1]], tone, Gb.mean(1), rows)
+    if not face:
+        # everything below was measured on whatever is in the middle of the picture: without a face it means nothing
+        for k in ("face_bg_noise_ratio", "identity_drift", "blink_rate", "lipsync_offset_ms", "lipsync_corr"):
+            f.pop(k, None)
+        r.facts = [q for q in r.facts if "Lip movement" not in q.text]
+        r.facts.append(Fact("No face was found, so the face, lip and blink checks do not apply; only the camera grain was "
+                            "checked.", "all frames", suspicious=False))
+    elif model is not None:
+        _judge_sections(r, video_windows, model, limit, 1 / FPS, "video", "Face, background grain and lip movement do "
+                        "not fit together in this stretch the way one camera records them")
     if f["temporal_noise_ratio"] < -0.6:
         r.facts.append(Fact("The background's grain is identical in every frame (frozen noise). A real camera produces "
                             "fresh sensor noise in each frame.", "background, all frames"))
-    if f["face_bg_noise_ratio"] < -0.35:
+    if face and f["face_bg_noise_ratio"] < -0.35:
         r.facts.append(Fact(f"The face is much smoother than the background ({10 ** f['face_bg_noise_ratio']:.0%} of the "
                             f"background's sensor noise): the face was likely rendered separately and composited in.",
                             f"face region x={x0}-{x1}, y={y0}-{y1}px"))
-    if blinks == 0:
+    if face and blinks == 0:
         r.facts.append(Fact(f"No eye blinks in {T / FPS:.0f} s of footage (weak cue on its own: short clips may "
                             f"contain no blink).", "eye region", suspicious=False))
     return r
@@ -698,10 +801,18 @@ LLM_LEFT = re.compile(r"^(sure!|certainly!|as an ai language model|here(?:'s| is
                       r"\(version \d+ of \d+\))", re.I)
 URGENCY = {"forward", "share", "urgent", "urgently", "breaking", "immediately", "delete", "everyone", "tell",
            "now", "before", "pls", "evacuate", "today"}
-COUNTER = re.compile(r"\b(fact[ -]?check|is false|not true|hoax|rumou?r|fake|ignore|has not|have not|not moved|"
-                     r"no,|debunk)", re.I)
-DISCLOSE = re.compile(r"(#ai ?art|#generated|ai[- ]generated|image generator|made (this )?with an? ai|not a real photo)",
-                      re.I)
+SAME_PICTURE_BITS = 10
+
+
+def coordinated(item, dup, serious: bool) -> list:
+    """Which near-identical posts are signs of coordination? Many people independently post "Good morning!", so equal
+    wording only counts if the text makes a serious claim or both accounts are brand new. An equal picture counts."""
+    if serious or not dup:
+        return dup
+    new = item.account.age_days < 30
+    h = _phash(item.image) if item.image is not None else None
+    return [d for d in dup if (new and d.account.age_days < 30) or
+            (h is not None and d.image is not None and (h ^ _phash(d.image)).bit_count() <= SAME_PICTURE_BITS)]
 
 
 @_timed
@@ -714,20 +825,15 @@ def context_check(item, memory) -> ToolResult:
     f["acct_verified"] = float(a.verified)
     f["acct_prior_flags"] = float(a.prior_flags)
     f["acct_parody"] = float(a.kind == "satire")
-    toks = tokens(item.text)
-    best, fact = 0.0, None
-    for fc in VERIFIED_FACTS:
-        ent = len(toks & fc["entities"])
-        alarm = len(toks & fc["alarm"])
-        sc = min(ent, 1) * min(alarm, 2) / 2
-        if sc > best:
-            best, fact = sc, fc
-    f["fact_contradiction"] = best
+    msg = read_message(item.text, VERIFIED_FACTS)
+    r.message = msg
+    # a denial is not a contradiction, and wording that could be either counts half
+    fact = msg.fact if msg.claim in ("asserts", "unclear") else None
+    f["fact_contradiction"] = msg.strength * {"asserts": 1.0, "unclear": 0.5}.get(msg.claim, 0.0)
     clean = normalize_text(item.text)
     n_obf = obfuscation_count(item.text)
     f["obfuscation"] = float(np.log1p(n_obf))
-    f["counter_speech"] = float(bool(COUNTER.search(clean)))
-    f["ai_disclosed"] = float(bool(DISCLOSE.search(clean)))
+    f["counter_speech"] = float(msg.claim == "denies" or msg.frame == "debunk")
     m = LLM_LEFT.search(clean)
     f["llm_leftover"] = float(bool(m))
     if m:
@@ -738,18 +844,28 @@ def context_check(item, memory) -> ToolResult:
         r.facts.append(Fact(f"The text hides {n_obf} filter-evasion trick(s) (look-alike letters from other "
                             f"alphabets, invisible characters or digits inside words). Read normally it says: "
                             f"\"{clean[:120]}\"", "post text", etype="context"))
-    if f["counter_speech"] and best > 0:
-        r.facts.append(Fact("The post appears to correct the rumour rather than spread it (debunking language "
-                            "next to the alarm words).", "post text", suspicious=False, etype="context"))
+    if msg.claim == "denies":
+        r.facts.append(Fact(f"The post corrects a rumour rather than spreading it: what it denies is the claim that "
+                            f"contradicts the record (\"{msg.fact['text']}\").", "post text", suspicious=False, etype="context"))
+        r.note = msg.fact["topic"]
+    elif msg.frame != "none":
+        r.facts.append(Fact({"debunk": "The post tells readers that the media or claim is false.",
+                             "disclosed": "The post itself says its media is AI-made.",
+                             "showcase": "The post presents AI tools or AI-made examples as such.",
+                             "fiction": "The post presents its media as fiction or a creative edit."}[msg.frame],
+                            "post text", suspicious=False, etype="context"))
+    if msg.alarming:
+        r.facts.append(Fact("The post reports a serious event or pushes people to act, and nothing in the verified-source "
+                            "store confirms it.", "post text", etype="context"))
     words = clean.split()
     caps = sum(w.isupper() and len(w) > 2 for w in words) / max(len(words), 1)
-    f["urgency"] = float(len(toks & URGENCY) + clean.count("!") * 0.5 + caps * 5)
+    f["urgency"] = float(len(tokens(without_chatbot(item.text)) & URGENCY) + clean.count("!") * 0.5 + caps * 5)
     if fact is not None:
         r.facts.append(Fact(f"The post's claim conflicts with an official/verified source: \"{fact['text']}\"",
                             f"fact {fact['id']}", etype="context"))
         r.note = fact["topic"]
     # coordination: near-duplicate text or image posted by several accounts in a short window
-    dup = memory.near_duplicates(item)
+    dup = coordinated(item, memory.near_duplicates(item), msg.strength > 0 or msg.alarming or msg.pressure > 0)
     accts = {d.account.id for d in dup} | {a.id}
     young = np.mean([d.account.age_days < 30 for d in dup] + [a.age_days < 30]) if dup else float(a.age_days < 30)
     f["campaign_accounts"] = float(np.log1p(len(accts) - 1))

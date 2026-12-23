@@ -64,6 +64,9 @@ HEADLINE = {
     "UNCERTAIN": "Not sure - sent to a human reviewer (the agent abstains instead of guessing)",
     "AUTHENTIC": "No signs of manipulation found",
     "DISCLOSED_AI": "AI-generated, but openly labelled as such - not disinformation",
+    "DEBUNK": "Shows fake media in order to expose it - labelled, not flagged",
+    "ALTERED": "Altered or computer-made scene, presented as fiction - labelled, not flagged",
+    "UNVERIFIED": "No sign of manipulation, but the claim is not confirmed by any source on record - labelled",
 }
 
 LIMITS = {
@@ -93,6 +96,10 @@ def confidence_words(p, verdict, agreeing):
         q = 1 - p
     elif verdict == "UNCERTAIN":
         return "low - the calibrated model could not rule either answer out at a 90% guarantee"
+    elif verdict == "UNVERIFIED":
+        return "not applicable - this says that no source confirms the claim, not that it is false"
+    elif verdict in ("DEBUNK", "DISCLOSED_AI", "ALTERED"):
+        return "based on what the post says about its own media"
     else:
         q = p
     lvl = "high" if q >= 0.9 else "moderate" if q >= 0.7 else "low"
@@ -141,7 +148,7 @@ def explain(item, dec, results, fusion, mod, use_llm=False) -> dict:
                        where="re-measured copy", type="artifact", supports_fake=bool(st["survived"]),
                        tool="stress test"))
     verdict = dec["verdict"]
-    if verdict in ("AUTHENTIC", "DISCLOSED_AI"):
+    if verdict in ("AUTHENTIC", "DISCLOSED_AI", "DEBUNK", "ALTERED"):
         ev.sort(key=lambda e: e["supports_fake"])
     else:
         ev.sort(key=lambda e: not e["supports_fake"])
@@ -151,13 +158,13 @@ def explain(item, dec, results, fusion, mod, use_llm=False) -> dict:
     # deterministic summary sentences, each citing evidence
     sentences = []
     sup = [e for e in ev if e["supports_fake"]]
-    if verdict in ("FAKE", "LIKELY_FAKE", "UNCERTAIN") and sup:
+    if verdict in ("FAKE", "LIKELY_FAKE", "UNCERTAIN", "UNVERIFIED") and sup:
         for e in sup[:3]:
             sentences.append(f"{e['text']} [{e['id']}]")
     elif ev:
         sentences.append(f"{ev[0]['text']} [{ev[0]['id']}]")
     if dec.get("rule"):
-        sentences.insert(0, f"Decided by a provenance rule: {dec['rule']} [{ev[0]['id']}]." if ev else dec["rule"])
+        sentences.insert(0, f"Decided by a fixed rule: {dec['rule']} [{ev[0]['id']}]." if ev else dec["rule"])
     out = dict(headline=HEADLINE[verdict], verdict=verdict,
                confidence=confidence_words(dec["p_fake"], verdict, dec["agreeing_types"]),
                summary=" ".join(sentences) if sentences else "No tool produced a notable finding.",
