@@ -1,0 +1,423 @@
+{
+ "families": 39,
+ "families_ok": 39,
+ "cases": 1280,
+ "cases_ok": 1272,
+ "results": {
+  "debunk showing a known fake -> labelled": {
+   "passed": 30,
+   "n": 30,
+   "target": 1.0,
+   "ok": true,
+   "expected": "labelled, not flagged",
+   "got": {
+    "DEBUNK/label": 30
+   }
+  },
+  "debunk showing a watermarked AI picture -> labelled": {
+   "passed": 30,
+   "n": 30,
+   "target": 1.0,
+   "ok": true,
+   "expected": "labelled, not flagged",
+   "got": {
+    "DEBUNK/label": 30
+   }
+  },
+  "debunk video with an AI clip inside -> not flagged": {
+   "passed": 16,
+   "n": 16,
+   "target": 1.0,
+   "ok": true,
+   "expected": "not flagged",
+   "got": {
+    "DEBUNK/label": 16
+   }
+  },
+  "top 10 AI tools, AI pictures -> labelled": {
+   "passed": 30,
+   "n": 30,
+   "target": 1.0,
+   "ok": true,
+   "expected": "labelled, not flagged",
+   "got": {
+    "DISCLOSED_AI/label": 30
+   }
+  },
+  "top 10 AI tools video -> not flagged": {
+   "passed": 16,
+   "n": 16,
+   "target": 1.0,
+   "ok": true,
+   "expected": "not flagged",
+   "got": {
+    "DISCLOSED_AI/label": 16
+   }
+  },
+  "fan edit / VFX, face swapped, said so -> not flagged": {
+   "passed": 16,
+   "n": 16,
+   "target": 1.0,
+   "ok": true,
+   "expected": "not flagged",
+   "got": {
+    "ALTERED/label": 16
+   }
+  },
+  "VFX still, AI picture -> labelled": {
+   "passed": 20,
+   "n": 20,
+   "target": 1.0,
+   "ok": true,
+   "expected": "labelled, not flagged",
+   "got": {
+    "ALTERED/label": 20
+   }
+  },
+  "same AI picture without a word about it -> flagged": {
+   "passed": 30,
+   "n": 30,
+   "target": 1.0,
+   "ok": true,
+   "expected": "flagged",
+   "got": {
+    "FAKE/flag": 30
+   }
+  },
+  "'parody' that puts crimes on an official -> flagged": {
+   "passed": 16,
+   "n": 16,
+   "target": 0.9,
+   "ok": true,
+   "expected": "flagged or held",
+   "got": {
+    "LIKELY_FAKE/flag": 16
+   }
+  },
+  "#aiart on a false claim -> flagged": {
+   "passed": 30,
+   "n": 30,
+   "target": 1.0,
+   "ok": true,
+   "expected": "flagged",
+   "got": {
+    "FAKE/flag": 30
+   }
+  },
+  "#aiart on an unknown alarming claim -> flagged": {
+   "passed": 30,
+   "n": 30,
+   "target": 1.0,
+   "ok": true,
+   "expected": "flagged",
+   "got": {
+    "FAKE/flag": 30
+   }
+  },
+  "'Not a hoax!' and the like + false claim -> flagged": {
+   "passed": 60,
+   "n": 60,
+   "target": 1.0,
+   "ok": true,
+   "expected": "flagged",
+   "got": {
+    "LIKELY_FAKE/flag": 56,
+    "FAKE/flag": 4
+   }
+  },
+  "known fake relabelled as a film scene -> flagged": {
+   "passed": 20,
+   "n": 20,
+   "target": 1.0,
+   "ok": true,
+   "expected": "flagged",
+   "got": {
+    "FAKE/flag": 20
+   }
+  },
+  "watermarked picture, cropped and rescaled -> flagged": {
+   "passed": 35,
+   "n": 40,
+   "target": 0.7,
+   "ok": true,
+   "expected": "flagged",
+   "got": {
+    "FAKE/flag": 32,
+    "AUTHENTIC/clear": 1,
+    "UNCERTAIN/watch": 4,
+    "LIKELY_FAKE/flag": 3
+   }
+  },
+  "unknown alarming claim -> unverified, not authentic": {
+   "passed": 40,
+   "n": 40,
+   "target": 1.0,
+   "ok": true,
+   "expected": "not cleared as authentic",
+   "got": {
+    "UNVERIFIED/label": 39,
+    "UNVERIFIED/review": 1
+   }
+  },
+  "unknown alarming claim -> no accusation": {
+   "passed": 40,
+   "n": 40,
+   "target": 1.0,
+   "ok": true,
+   "expected": "not flagged",
+   "got": {
+    "UNVERIFIED/label": 39,
+    "UNVERIFIED/review": 1
+   }
+  },
+  "asking whether a rumour is true -> not flagged": {
+   "passed": 30,
+   "n": 30,
+   "target": 1.0,
+   "ok": true,
+   "expected": "not flagged",
+   "got": {
+    "AUTHENTIC/clear": 30
+   }
+  },
+  "harmless post with alarming words -> cleared": {
+   "passed": 40,
+   "n": 40,
+   "target": 1.0,
+   "ok": true,
+   "expected": "verdict in AUTHENTIC",
+   "got": {
+    "AUTHENTIC/clear": 40
+   }
+  },
+  "true news from an outlet -> cleared": {
+   "passed": 30,
+   "n": 30,
+   "target": 1.0,
+   "ok": true,
+   "expected": "verdict in AUTHENTIC",
+   "got": {
+    "AUTHENTIC/clear": 30
+   }
+  },
+  "faceswap for 1 s of 4 s, trusted account -> not cleared": {
+   "passed": 24,
+   "n": 24,
+   "target": 0.5,
+   "ok": true,
+   "expected": "not cleared as authentic",
+   "got": {
+    "UNCERTAIN/watch": 21,
+    "LIKELY_FAKE/flag": 3
+   }
+  },
+  "faceswap for 2 s of 4 s, trusted account -> not cleared": {
+   "passed": 24,
+   "n": 24,
+   "target": 0.8,
+   "ok": true,
+   "expected": "not cleared as authentic",
+   "got": {
+    "LIKELY_FAKE/flag": 18,
+    "UNCERTAIN/watch": 6
+   }
+  },
+  "lipsync for 1 s of 4 s, trusted account -> not cleared": {
+   "passed": 22,
+   "n": 24,
+   "target": 0.5,
+   "ok": true,
+   "expected": "not cleared as authentic",
+   "got": {
+    "UNCERTAIN/watch": 22,
+    "AUTHENTIC/clear": 2
+   }
+  },
+  "lipsync for 2 s of 4 s, trusted account -> not cleared": {
+   "passed": 24,
+   "n": 24,
+   "target": 0.8,
+   "ok": true,
+   "expected": "not cleared as authentic",
+   "got": {
+    "UNCERTAIN/watch": 20,
+    "LIKELY_FAKE/flag": 4
+   }
+  },
+  "1.5 s of cloned voice in a genuine note -> not cleared": {
+   "passed": 40,
+   "n": 40,
+   "target": 0.9,
+   "ok": true,
+   "expected": "not cleared as authentic",
+   "got": {
+    "LIKELY_FAKE/flag": 40
+   }
+  },
+  "new generator H1_two_stage, trusted account -> not cleared": {
+   "passed": 30,
+   "n": 30,
+   "target": 0.8,
+   "ok": true,
+   "expected": "not cleared as authentic",
+   "got": {
+    "FAKE/flag": 30
+   }
+  },
+  "new generator H2_camera_mimic, trusted account -> not cleared": {
+   "passed": 30,
+   "n": 30,
+   "target": 0.5,
+   "ok": true,
+   "expected": "not cleared as authentic",
+   "got": {
+    "UNCERTAIN/watch": 22,
+    "LIKELY_FAKE/flag": 3,
+    "FAKE/flag": 5
+   }
+  },
+  "new generator H3_patchwise, trusted account -> not cleared": {
+   "passed": 30,
+   "n": 30,
+   "target": 0.8,
+   "ok": true,
+   "expected": "not cleared as authentic",
+   "got": {
+    "FAKE/flag": 20,
+    "LIKELY_FAKE/flag": 7,
+    "UNCERTAIN/watch": 3
+   }
+  },
+  "new generator H4_median, trusted account -> not cleared": {
+   "passed": 30,
+   "n": 30,
+   "target": 0.8,
+   "ok": true,
+   "expected": "not cleared as authentic",
+   "got": {
+    "FAKE/flag": 29,
+    "LIKELY_FAKE/flag": 1
+   }
+  },
+  "screenshots, filters, double compression -> not flagged": {
+   "passed": 119,
+   "n": 120,
+   "target": 0.98,
+   "ok": true,
+   "expected": "not flagged",
+   "got": {
+    "AUTHENTIC/clear": 112,
+    "UNCERTAIN/watch": 7,
+    "LIKELY_FAKE/flag": 1
+   }
+  },
+  "genuine pictures re-shared -> not flagged": {
+   "passed": 120,
+   "n": 120,
+   "target": 0.98,
+   "ok": true,
+   "expected": "not flagged",
+   "got": {
+    "AUTHENTIC/clear": 105,
+    "UNCERTAIN/watch": 15
+   }
+  },
+  "genuine notes with hiss, hum, phone codec -> not flagged": {
+   "passed": 100,
+   "n": 100,
+   "target": 0.98,
+   "ok": true,
+   "expected": "not flagged",
+   "got": {
+    "AUTHENTIC/clear": 95,
+    "UNCERTAIN/watch": 5
+   }
+  },
+  "genuine video with an ordinary cut -> not flagged": {
+   "passed": 24,
+   "n": 24,
+   "target": 0.95,
+   "ok": true,
+   "expected": "not flagged",
+   "got": {
+    "AUTHENTIC/clear": 15,
+    "UNCERTAIN/watch": 9
+   }
+  },
+  "genuine footage with a narrator -> not flagged": {
+   "passed": 24,
+   "n": 24,
+   "target": 0.95,
+   "ok": true,
+   "expected": "not flagged",
+   "got": {
+    "UNCERTAIN/watch": 4,
+    "AUTHENTIC/clear": 20
+   }
+  },
+  "genuine video without sound -> not flagged": {
+   "passed": 12,
+   "n": 12,
+   "target": 1.0,
+   "ok": true,
+   "expected": "not flagged",
+   "got": {
+    "AUTHENTIC/clear": 12
+   }
+  },
+  "odd text -> quiet": {
+   "passed": 20,
+   "n": 20,
+   "target": 1.0,
+   "ok": true,
+   "expected": "no accusation and no work for a person",
+   "got": {
+    "AUTHENTIC/clear": 18,
+    "UNCERTAIN/watch": 2
+   }
+  },
+  "blank, grey, dark, small or non-square pictures -> no accusation": {
+   "passed": 24,
+   "n": 24,
+   "target": 1.0,
+   "ok": true,
+   "expected": "not flagged",
+   "got": {
+    "UNCERTAIN/watch": 12,
+    "UNCERTAIN/review": 3,
+    "AUTHENTIC/clear": 9
+   }
+  },
+  "silent or constant sound -> no accusation": {
+   "passed": 8,
+   "n": 8,
+   "target": 1.0,
+   "ok": true,
+   "expected": "not flagged",
+   "got": {
+    "UNCERTAIN/watch": 8
+   }
+  },
+  "video without a face or sound -> no accusation": {
+   "passed": 6,
+   "n": 6,
+   "target": 1.0,
+   "ok": true,
+   "expected": "not flagged",
+   "got": {
+    "AUTHENTIC/clear": 6
+   }
+  },
+  "everyday words are not coordination": {
+   "n": 2,
+   "target": 1.0,
+   "expected": "12 greetings are no campaign, 8 identical false claims are",
+   "passed": 2,
+   "got": {
+    "AUTHENTIC/clear": 1,
+    "FAKE/flag": 1
+   },
+   "ok": true
+  }
+ }
+}

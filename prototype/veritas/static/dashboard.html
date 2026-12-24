@@ -98,7 +98,7 @@ function card(c, i) {
     <span class="rank">#${i+1}</span><span class="badge b-${c.verdict}">${c.verdict.replace("_"," ")}</span>${camp}
     <span class="meta" style="float:right">${media[c.media]} ${c.platforms.map(p=>plat[p].split(" ")[0]).join(", ")} · ${fmtT(c.ts)}</span>
     <div class="snip">${esc(c.text)}</div>
-    <div class="meta">priority ${c.priority.toFixed(3)} · p(fake) ${c.p.toFixed(2)} · reach ~${c.reach.toLocaleString()}</div></div>`;
+    <div class="meta">priority ${c.priority.toFixed(3)} · ${c.proof ? "direct proof" : "p(fake) " + c.p.toFixed(2)} · reach ~${c.reach.toLocaleString()}</div></div>`;
 }
 
 async function tick() {
@@ -120,7 +120,7 @@ async function tick() {
     <div class="snip">${esc(c.text)}</div></div>`).join("") : '<div class="empty">No labels yet.</div>';
   $("tick").innerHTML = "<tr><th>t</th><th>platform</th><th></th><th>post</th><th>verdict</th><th>p(fake)</th></tr>" +
     s.ticker.map(c => `<tr onclick="show('${esc(c.id)}')" style="cursor:pointer"><td>${fmtT(c.ts)}</td><td>${plat[c.platform]}</td><td>${media[c.media]}</td>
-      <td>${esc(c.text.slice(0,110))}</td><td><span class="badge b-${c.verdict}">${c.verdict.replace("_"," ")}</span></td><td>${c.p.toFixed(2)}</td></tr>`).join("");
+      <td>${esc(c.text.slice(0,110))}</td><td><span class="badge b-${c.verdict}">${c.verdict.replace("_"," ")}</span></td><td>${c.proof ? "proof" : c.p.toFixed(2)}</td></tr>`).join("");
 }
 
 async function show(id) {

@@ -94,7 +94,7 @@ def render_media(case):
 def case_summary(c):
     it = c.item
     return dict(id=it.id, platform=it.platform, ts=round(it.ts), text=it.text[:160], media=it.media_kind,
-                account=it.account.handle, verdict=c.verdict, p=round(c.p_fake, 3), priority=c.priority,
+                account=it.account.handle, verdict=c.verdict, p=round(c.p_fake, 3), proof=bool(c.verdict == "FAKE" and c.decision.get("hard")), priority=c.priority,
                 lane=c.lane, group=c.campaign_key, headline=c.explanation["headline"],
                 confidence=c.explanation["confidence"], reach=int(it.reach))
 

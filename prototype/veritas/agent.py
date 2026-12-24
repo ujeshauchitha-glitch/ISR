@@ -338,6 +338,8 @@ class Agent:
         if dec.get("harmful"):                                   # puts words or deeds on a person in authority
             risk = min(1.5, risk * 1.5)
         if v in FLAGGED:
+            if dec["hard"]:                                      # direct proof, whatever the statistical score says
+                p = 1.0
             return "flag", max(p, 0.5) * risk * (1.0 if v == "FAKE" else 0.8), risk
         if v in LABELS:
             # the label goes out by itself; only a coordinated push of an unconfirmed claim needs a person

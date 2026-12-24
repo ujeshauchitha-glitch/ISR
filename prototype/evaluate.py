@@ -359,11 +359,11 @@ def main():
     M["reality_model"] = dict(
         routed_to_review=len(nov_rule),
         of_which_fake=int(sum(c.item.truth["label"] == "fake" for c in nov_rule)),
-        of_which_unseen_fake=int(sum(c.item.truth["type"] in UNSEEN for c in nov_rule)),
+        of_which_unseen_fake=int(sum(c.item.truth["type"] in UNSEEN and c.item.truth["label"] == "fake" for c in nov_rule)),
         authentic_media_marked_novel=f"{sum(c.decision['novelty_p'] < NOVELTY_P for c in cases if c.item.truth['label'] == 'real' and c.item.media_kind)}/"
                                      f"{sum(1 for c in cases if c.item.truth['label'] == 'real' and c.item.media_kind)}",
-        unseen_fakes_marked_novel=f"{sum(c.decision['novelty_p'] < NOVELTY_P for c in cases if c.item.truth['type'] in UNSEEN)}/"
-                                  f"{sum(1 for c in cases if c.item.truth['type'] in UNSEEN)}")
+        unseen_fakes_marked_novel=f"{sum(c.decision['novelty_p'] < NOVELTY_P for c in cases if c.item.truth['type'] in UNSEEN and c.item.truth["label"] == "fake")}/"
+                                  f"{sum(1 for c in cases if c.item.truth['type'] in UNSEEN and c.item.truth["label"] == "fake")}")
     st = [c for c in cases if c.decision.get("stress")]
     soft = [c for c in st if not c.decision["stress"]["survived"]]
     M["stress_test"] = dict(tested=len(st), softened=len(soft),
@@ -388,7 +388,7 @@ def main():
     M["per"] = per
     M["by_type"] = {k: dict(v) for k, v in sorted(types.items())}
     seen_f = [i for i, c in enumerate(cases) if y[i] == 1 and c.item.truth["type"] not in UNSEEN]
-    unseen_f = [i for i, c in enumerate(cases) if c.item.truth["type"] in UNSEEN]
+    unseen_f = [i for i, c in enumerate(cases) if c.item.truth["type"] in UNSEEN and c.item.truth["label"] == "fake"]   # not honestly labelled AI art
     M["recall_seen_fake_types"] = float(flag[seen_f].mean())
     M["recall_unseen_fake_types"] = float(flag[unseen_f].mean()) if unseen_f else None
     M["flag_or_review_unseen"] = float((flag[unseen_f] | review[unseen_f]).mean()) if unseen_f else None

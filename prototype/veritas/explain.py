@@ -91,7 +91,11 @@ def _fmt(n, val, lo, mid, hi):
         return None
 
 
-def confidence_words(p, verdict, agreeing):
+def confidence_words(p, verdict, agreeing, hard=False):
+    if hard and verdict == "FAKE":
+        return "high - direct proof, not a statistical estimate"
+    if verdict == "LIKELY_FAKE" and p < 0.5:
+        return "moderate - the media itself looks fake, although the account and the text look ordinary"
     if verdict in ("AUTHENTIC",):
         q = 1 - p
     elif verdict == "UNCERTAIN":
@@ -166,7 +170,7 @@ def explain(item, dec, results, fusion, mod, use_llm=False) -> dict:
     if dec.get("rule"):
         sentences.insert(0, f"Decided by a fixed rule: {dec['rule']} [{ev[0]['id']}]." if ev else dec["rule"])
     out = dict(headline=HEADLINE[verdict], verdict=verdict,
-               confidence=confidence_words(dec["p_fake"], verdict, dec["agreeing_types"]),
+               confidence=confidence_words(dec["p_fake"], verdict, dec["agreeing_types"], dec.get("hard", False)),
                summary=" ".join(sentences) if sentences else "No tool produced a notable finding.",
                evidence=ev, limits=LIMITS[mod], source="template")
     if use_llm and ev:
