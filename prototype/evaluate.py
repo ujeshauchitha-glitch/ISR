@@ -2,11 +2,11 @@
 
   train feed  (seed 11): fits the per-modality fusion models
   calib feed  (seed 22): conformal calibration (abstention threshold)
-  test feed   (seed 33): fresh feed incl. UNSEEN fake families (G3 images,
+  test feeds  (seeds 401-403): fresh feeds incl. UNSEEN fake families (G3 images,
                          voice clone v2, fully synthetic video, new false claims)
 
 Writes models/fusion.json and results/metrics.json + results/report.md.
-Usage:  py -3.15 evaluate.py [--n-train 1000 --n-calib 1500 --n-test 1000]
+Usage:  py -3 evaluate.py [--n-train 1000 --n-calib 1500 --n-test 1000]
 """
 from __future__ import annotations
 
@@ -26,16 +26,15 @@ import PIL
 
 from veritas.agent import Agent
 from veritas.security import sign_model
-from veritas.feedsim import generate_feed, make_image, perturb_repost
-from veritas.imagemodel import BANK_JOBS, BANK_KINDS, BANK_PER_JOB, BANK_RESHARES, BANK_SEED, ImageModel
-from veritas.imagemodel import features as picture_features
-from veritas.tools import image_forensics
-from veritas.fusion import MODALITY_GROUPS, NOVELTY_P, Fusion, feature_names, modality
+from veritas.agent import message_of
+from veritas.bank import BANK_VERSION, train
+from veritas.feedsim import generate_feed
+from veritas.fusion import MODALITY_GROUPS, NOVELTY_P, Fusion, feature_names, modality, unexplained
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 UNSEEN = {"G3", "clone_v2", "fullsynth"}
 CACHE = os.environ.get("VERITAS_CACHE") or os.path.join(HERE, "cache")
-FEATURE_VERSION = "v10"
+FEATURE_VERSION = "v11"
 WORKERS = max(1, min(6, (os.cpu_count() or 2) // 2))
 
 
@@ -93,76 +92,56 @@ def saved(name: str, make):
     return data
 
 
-def _bank_pictures(job: int):
-    """Unshared pictures of one part, as 8 bit (they come out of a JPEG decoder, so nothing is lost)."""
-    rng = np.random.default_rng(BANK_SEED + job)
-    return np.stack([np.round(make_image(rng, BANK_KINDS[i % len(BANK_KINDS)]) * 255).astype(np.uint8)
-                     for i in range(BANK_PER_JOB)])
-
-
-def _bank_part(job: int):
-    """One part of the picture bank for the learned scores (own seeds: shares nothing with any feed)."""
-    warnings.filterwarnings("ignore")
-    rng = np.random.default_rng([BANK_SEED + job, 1])
-    X, y = [], []
-    for i, u8 in enumerate(saved(f"pictures_{job:03d}", lambda: _bank_pictures(job))):
-        im = u8.astype(np.float32) / 255
-        for copy in [im] + [np.asarray(perturb_repost(rng, im), np.float32) for _ in range(BANK_RESHARES)]:
-            basic = image_forensics(copy).features
-            v, prof = picture_features(copy, basic)
-            X.append(v.astype(np.float32))
-            y.append(not BANK_KINDS[i % len(BANK_KINDS)].startswith("real"))
-    return np.stack(X), y, len(basic) + len(prof)
-
-
-def train_image_model(cache=True) -> ImageModel:
-    path = os.path.join(CACHE, f"image_model_{FEATURE_VERSION}.pkl")
+def detectors(cache=True):
+    """The learned media detectors, trained on the bank in veritas/bank.py (which no feed shares anything with)."""
+    path = os.path.join(CACHE, f"detectors_{FEATURE_VERSION}_{BANK_VERSION}.pkl")
     if cache and os.path.exists(path):
         with open(path, "rb") as fh:
-            return ImageModel.from_dict(pickle.load(fh))
-    t0 = time.time()
-    with ProcessPoolExecutor(WORKERS) as ex:
-        parts = list(ex.map(_bank_part, range(BANK_JOBS)))
-    X, y, k = np.concatenate([p[0] for p in parts]), np.concatenate([p[1] for p in parts]), parts[0][2]
-    del parts
-    t1 = time.time()
-    m = ImageModel().fit(X, y, k)
-    os.makedirs(os.path.dirname(path), exist_ok=True)
+            return pickle.load(fh)
+    found = train(CACHE, WORKERS)
     with open(path, "wb") as fh:
-        pickle.dump(m.to_dict(), fh)
-    print(f"  picture model: {len(y)} simulated pictures in {t1 - t0:.0f}s, fitted in {time.time() - t1:.0f}s", flush=True)
-    return m
+        pickle.dump(found, fh)
+    return found
 
 
-def extract(items, index, image_model=None):
-    """Run every tool on every item (no early exit) in stream order."""
-    fu = Fusion()
-    fu.image_model = image_model
-    ag = Agent(fu, index)
+def _one(ag, it):
+    """Every tool on one post (no early exit)."""
+    feats, trace, results = ag.run_tools_all(it)
+    return dict(id=it.id, modality=modality(it), features=feats, message=message_of(results), platform=it.platform,
+                 label=int(it.truth["label"] == "fake"), truth=it.truth["label"], type=it.truth["type"],
+                 wm=it.truth.get("wm"), camera=it.truth.get("camera"), vis_mark=it.truth.get("vis_mark"),
+                 iptc=bool(it.truth.get("iptc")) or (it.meta or {}).get("DigitalSourceType", "").endswith("AlgorithmicMedia"),
+                 gen_sw=bool((it.meta or {}).get("Software")))
+
+
+def _make_feed(args):
+    seed, n, split = args
+    saved(f"feed_{seed}_{n}_{split}", lambda: generate_feed(seed, n, split))
+
+
+def _rows_part(args):
+    """One modality of one feed. The rest of the feed still passes through memory, so coordination is seen the same way."""
+    seed, n, split, mods, found = args
+    warnings.filterwarnings("ignore")
+    items, index = saved(f"feed_{seed}_{n}_{split}", lambda: generate_feed(seed, n, split))
+    ag = Agent(Fusion().set_detectors(*found), index)
     rows = []
-    for it in items:
-        feats, trace, results = ag.run_tools_all(it)
+    for k, it in enumerate(items):
+        if modality(it) in mods:
+            rows.append((k, _one(ag, it)))
         ag.memory.add(it)
-        rows.append(dict(id=it.id, modality=modality(it), features=feats, quick=ag.quick_features(it, feats), platform=it.platform,
-                         label=int(it.truth["label"] == "fake"), truth=it.truth["label"], type=it.truth["type"],
-                         wm=it.truth.get("wm"), camera=it.truth.get("camera"), vis_mark=it.truth.get("vis_mark"),
-                         iptc=bool(it.truth.get("iptc")) or (it.meta or {}).get("DigitalSourceType", "").endswith("AlgorithmicMedia"),
-                         gen_sw=bool((it.meta or {}).get("Software"))))
     return rows
 
 
-def feed_rows(name, seed, n, split, image_model=None, cache=True):
+def feed_rows(ex, name, seed, n, split, found, cache=True):
     path = os.path.join(CACHE, f"{name}_{seed}_{n}_{FEATURE_VERSION}.pkl")
     if cache and os.path.exists(path):
         with open(path, "rb") as fh:
             return pickle.load(fh)
-    t0 = time.time()
-    items, index = saved(f"feed_{seed}_{n}_{split}", lambda: generate_feed(seed, n, split))
-    rows = extract(items, index, image_model)
-    os.makedirs(os.path.dirname(path), exist_ok=True)
+    parts = ex.map(_rows_part, [(seed, n, split, m, found) for m in (("video",), ("image",), ("audio", "text"))])
+    rows = [r for _, r in sorted((x for p in parts for x in p), key=lambda t: t[0])]
     with open(path, "wb") as fh:
         pickle.dump(rows, fh)
-    print(f"  {name}: {len(rows)} items in {time.time() - t0:.0f}s")
     return rows
 
 
@@ -193,17 +172,19 @@ def main():
     ap.add_argument("--n-train", type=int, default=1000)
     ap.add_argument("--n-calib", type=int, default=1500)
     ap.add_argument("--n-test", type=int, default=1000)
+    ap.add_argument("--test-seeds", default="401,402,403", help="fresh feeds, not used for any decision while building")
     a = ap.parse_args()
     print("Extracting features (cached after first run)...")
-    image_model = train_image_model()
-    with ProcessPoolExecutor(3) as ex:                      # the three feeds are independent
-        jobs = [ex.submit(feed_rows, *j, image_model) for j in (("train", 11, a.n_train, "train"), ("calib", 22, a.n_calib, "calib"),
-                                                   ("test", 33, a.n_test, "test"))]
-        tr, ca, te_rows = (j.result() for j in jobs)
+    os.makedirs(CACHE, exist_ok=True)
+    found = detectors()
+    seeds = [int(s) for s in a.test_seeds.split(",")]
+    feeds = [("train", 11, a.n_train, "train"), ("calib", 22, a.n_calib, "calib")] + [("test", s, a.n_test, "test") for s in seeds]
+    with ProcessPoolExecutor(WORKERS) as ex:                # feeds and media types are independent
+        list(ex.map(_make_feed, [f[1:] for f in feeds]))
+        tr, ca, *te = (feed_rows(ex, *f, found) for f in feeds)
+    te_rows = sum(te, [])
 
-    fusion = Fusion()
-    fusion.image_model = image_model
-    fusion.fit(tr).calibrate(ca).fit_quick(tr, ca)
+    fusion = Fusion().set_detectors(*found).fit(tr).calibrate(ca)
     os.makedirs(os.path.join(HERE, "models"), exist_ok=True)
     blob = fusion.to_json()
     with open(os.path.join(HERE, "models", "fusion.json"), "w") as fh:
@@ -212,29 +193,42 @@ def main():
         fh.write(sign_model(blob))
 
     # ---- full agent pass on the fresh test feed (rules + conformal + explanations)
-    items, index = saved(f"feed_33_{a.n_test}_test", lambda: generate_feed(33, a.n_test, "test"))
-    agent = Agent(fusion, index)
-    final, first, order, rechecks = {}, {}, [], 0
-    for it in items:
-        c = agent.analyze(it)
-        final[it.id] = first[it.id] = c
-        order.append(it.id)
-        for u in agent.updates:                 # watched posts re-scored when copies appeared
-            final[u.item.id] = u
-            rechecks += 1
-        agent.updates = []
+    final, first, order, rechecks, took = {}, {}, [], 0, defaultdict(list)
+    for seed in seeds:
+        items, index = saved(f"feed_{seed}_{a.n_test}_test", lambda: generate_feed(seed, a.n_test, "test"))
+        agent = Agent(fusion, index)
+        for it in items:
+            t0 = time.perf_counter()
+            c = agent.analyze(it)
+            took[modality(it)].append((time.perf_counter() - t0) * 1000)
+            final[it.id] = first[it.id] = c
+            order.append(it.id)
+            for u in agent.updates:             # watched posts re-scored when copies appeared
+                final[u.item.id] = u
+                rechecks += 1
+            agent.updates = []
     cases = [final[i] for i in order]
     y = np.array([int(c.item.truth["label"] == "fake") for c in cases])
     flag = np.array([int(c.lane == "flag") for c in cases])
     review = np.array([int(c.lane == "review") for c in cases])
     watch = np.array([int(c.lane == "watch") for c in cases])
+    label = np.array([int(c.lane == "label") for c in cases])
     p = np.array([c.p_fake for c in cases])
     decided = (review == 0) & (np.array([c.lane for c in cases]) != "watch")
-    M = dict(n_test=len(cases), n_fake=int(y.sum()))
+    M = dict(n_test=len(cases), n_fake=int(y.sum()), test_seeds=seeds)
+    M["milliseconds_per_post"] = {k: dict(median=round(float(np.median(v)), 1), p95=round(float(np.quantile(v, .95)), 1))
+                                  for k, v in took.items()}
+    M["per_feed"] = {str(s): dict(recall=f"{int(sum(f for f, c in zip(flag, cases) if c.item.truth['label'] == 'fake' and c.item.id.startswith(f'te{s}-')))}/"
+                                         f"{sum(c.item.truth['label'] == 'fake' and c.item.id.startswith(f'te{s}-') for c in cases)}",
+                                  false_alarms=int(sum(f for f, c in zip(flag, cases) if c.item.truth['label'] != 'fake'
+                                                       and c.item.id.startswith(f'te{s}-')))) for s in seeds}
     M["agent"] = binary_metrics(y, flag, review)
     M["agent"]["auroc"] = auroc(y, p)
     M["agent"]["human_review_rate"] = float(review.mean())
     M["agent"]["watch_rate"] = float(watch.mean())
+    M["agent"]["automatic_label_rate"] = float(label.mean())
+    M["labels"] = dict(Counter(c.verdict for c in cases if c.lane == "label"))
+    M["fakes_cleared_or_only_labelled"] = int(sum(c.lane in ("clear", "label") for c in cases if c.item.truth["label"] == "fake"))
     M["agent"]["human_review_rate_on_authentic"] = float(review[y == 0].mean())
     M["exact_ci95"] = dict(fpr=clopper_pearson(M["agent"]["fp"], M["agent"]["fp"] + M["agent"]["tn"]),
                            precision=clopper_pearson(M["agent"]["tp"], M["agent"]["tp"] + M["agent"]["fp"]),
@@ -270,20 +264,15 @@ def main():
     stages = defaultdict(Counter)
     for c in cases:
         stages[modality(c.item)][c.decision.get("stage", "rejected")] += 1
-    M["cascade"] = dict(stopped_at={k: dict(v) for k, v in stages.items()}, limits=fusion.exit,
-                        cleared_by_quick_stage=int(sum(c.decision.get("stage") == "quick" for c in cases)),
-                        fakes_cleared_by_quick_stage=int(sum(c.decision.get("stage") == "quick" and
-                                                             c.item.truth["label"] == "fake" for c in cases)))
+    M["cascade"] = dict(stopped_at={k: dict(v) for k, v in stages.items()}, media_limits=fusion.media_limit)
     attack = {}
     for mod in ("image", "audio", "video"):
         real = [r for r in tr if r["modality"] == mod and not r["label"]]
         ctx = {n: float(np.median([r["features"].get(n, 0.0) for r in real])) for n in feature_names(mod, ["context"])}
         fk = [r for r in te_rows if r["modality"] == mod and r["label"]]
         full = [fusion.decide(mod, {**r["features"], **ctx})["verdict"] for r in fk]
-        quick = [r["quick"] is not None and fusion.quick_clear(mod, {**r["quick"], **ctx})[2] is None for r in fk]
-        attack[mod] = dict(fakes=len(fk), cleared_by_quick_stage=int(sum(quick)),
-                           cleared_by_full_checks=int(sum(v == "AUTHENTIC" for v in full)),
-                           cleared_only_because_of_quick_stage=int(sum(q and v != "AUTHENTIC" for q, v in zip(quick, full))))
+        attack[mod] = dict(fakes=len(fk), flagged=int(sum(v in ("FAKE", "LIKELY_FAKE") for v in full)),
+                           cleared=int(sum(v == "AUTHENTIC" for v in full)))
     M["trusted_account_attack"] = attack
 
     # ---- bootstrap 95% intervals (posts resampled with replacement)
@@ -299,9 +288,9 @@ def main():
 
     # ---- conformal coverage on the test feed, per class (Mondrian guarantee: real 97%, fake 90%)
     cov = defaultdict(list)
-    for r in te_rows:                       # on full-depth features: posts the cascade stopped early have no physics score
+    for r in [r for r in te_rows if r["truth"] != "disclosed"]:   # on full-depth features: posts the cascade stopped early have no physics score
         lab = "fake" if r["label"] else "real"
-        cov[lab].append(lab in fusion.decide(r["modality"], r["features"])["prediction_set"])
+        cov[lab].append(lab in fusion.decide(r["modality"], r["features"], r["message"])["prediction_set"])
     M["conformal_coverage"] = {k: dict(observed=float(np.mean(v)), n=len(v),
                                        target=1 - (fusion.alpha if k == "fake" else fusion.alpha_real))
                                for k, v in cov.items()}
@@ -365,15 +354,16 @@ def main():
     deb = [c for c in cases if c.item.truth["type"] == "debunk_post"]
     M["counter_speech"] = dict(debunk_posts=len(deb), flagged=int(sum(c.lane == "flag" for c in deb)),
                                reviewed=int(sum(c.lane == "review" for c in deb)))
+    M["unexplained_media"] = int(sum(unexplained(c.decision) for c in cases if c.item.media_kind))
     nov_rule = [c for c in cases if (c.decision.get("rule") or "").startswith("physics unlike")]
     M["reality_model"] = dict(
         routed_to_review=len(nov_rule),
         of_which_fake=int(sum(c.item.truth["label"] == "fake" for c in nov_rule)),
-        of_which_unseen_fake=int(sum(c.item.truth["type"] in UNSEEN for c in nov_rule)),
+        of_which_unseen_fake=int(sum(c.item.truth["type"] in UNSEEN and c.item.truth["label"] == "fake" for c in nov_rule)),
         authentic_media_marked_novel=f"{sum(c.decision['novelty_p'] < NOVELTY_P for c in cases if c.item.truth['label'] == 'real' and c.item.media_kind)}/"
                                      f"{sum(1 for c in cases if c.item.truth['label'] == 'real' and c.item.media_kind)}",
-        unseen_fakes_marked_novel=f"{sum(c.decision['novelty_p'] < NOVELTY_P for c in cases if c.item.truth['type'] in UNSEEN)}/"
-                                  f"{sum(1 for c in cases if c.item.truth['type'] in UNSEEN)}")
+        unseen_fakes_marked_novel=f"{sum(c.decision['novelty_p'] < NOVELTY_P for c in cases if c.item.truth['type'] in UNSEEN and c.item.truth["label"] == "fake")}/"
+                                  f"{sum(1 for c in cases if c.item.truth['type'] in UNSEEN and c.item.truth["label"] == "fake")}")
     st = [c for c in cases if c.decision.get("stress")]
     soft = [c for c in st if not c.decision["stress"]["survived"]]
     M["stress_test"] = dict(tested=len(st), softened=len(soft),
@@ -398,7 +388,7 @@ def main():
     M["per"] = per
     M["by_type"] = {k: dict(v) for k, v in sorted(types.items())}
     seen_f = [i for i, c in enumerate(cases) if y[i] == 1 and c.item.truth["type"] not in UNSEEN]
-    unseen_f = [i for i, c in enumerate(cases) if c.item.truth["type"] in UNSEEN]
+    unseen_f = [i for i, c in enumerate(cases) if c.item.truth["type"] in UNSEEN and c.item.truth["label"] == "fake"]   # not honestly labelled AI art
     M["recall_seen_fake_types"] = float(flag[seen_f].mean())
     M["recall_unseen_fake_types"] = float(flag[unseen_f].mean()) if unseen_f else None
     M["flag_or_review_unseen"] = float((flag[unseen_f] | review[unseen_f]).mean()) if unseen_f else None

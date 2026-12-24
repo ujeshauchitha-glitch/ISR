@@ -4,7 +4,7 @@
 
 Built for the CyberPeace Foundation ISR Innovation Hackathon, Problem Statement 01: Agentic AI Tools.
 
-VERITAS watches a simulated feed of social, messaging and video posts. It checks images, audio, video and text, then marks each post as authentic, fake, or needing a human. It runs offline on an ordinary laptop with Python, NumPy and Pillow, and needs no GPU.
+VERITAS watches a simulated feed of social, messaging and video posts. It checks images, audio, video and text, then marks each post as authentic, fake, labelled (for example "AI, openly disclosed"), or needing a human. It runs offline on an ordinary laptop with Python, NumPy and Pillow, and needs no GPU.
 
 > All results come from a simulated test bed that we built ourselves. They do not measure real-world accuracy.
 
@@ -14,17 +14,16 @@ VERITAS watches a simulated feed of social, messaging and video posts. It checks
 flowchart LR
     A[New post] --> B[1. Facts]
     B -->|settled| V[Verdict + evidence]
-    B -->|audio, video| C[2. Quick physics]
-    B -->|image, text| D[3. Deep checks]
-    C -->|clearly genuine| V
-    C -->|not sure| D
+    B -->|open| C[2. Media forensics]
+    C --> D[3. What does the post say about it?]
     D --> V
+    V --> L[Automatic label]
     V --> H[Dashboard and human review]
 ```
 
-1. **Facts:** content credentials, AI metadata, watermarks, generator logos, known fakes and newsroom camera fingerprints.
-2. **Quick physics:** a fast look at audio and video. It can clear a post but never accuse one.
-3. **Deep checks:** full image, voice and video forensics, plus the claim, the account and coordinated spreading.
+1. **Facts:** content credentials, AI metadata, watermarks (also after rescaling), generator logos, known fakes and newsroom camera fingerprints.
+2. **Media forensics:** learned detectors for pictures, voices and video. Video and audio are scored in short overlapping stretches, so a brief fake part is not averaged away, and the dashboard shows where it is.
+3. **The message:** the same AI clip can be a lie, a debunk, a "top 10 AI tools" list or a film scene. Openly disclosed, debunking or fictional media gets a label, not an accusation, unless it carries a false claim or could seriously harm someone.
 
 Three rules guard against false accusations:
 
@@ -34,15 +33,22 @@ Three rules guard against false accusations:
 
 ## Results
 
-Measured on 1,000 simulated posts, 384 of them fake:
+Measured once, on three simulated feeds (3,000 posts, 1,192 of them fake) that were generated only after the design was frozen. The previous version was run on the same feeds:
 
-| Measure | Result |
+| Measure | Previous version | Now |
+|---|---|---|
+| Fakes flagged (recall) | 1,125 of 1,192 (94.4%) | **1,180 of 1,192 (99.0%)** |
+| Real posts wrongly flagged | 1 of 1,808 | 1 of 1,808 (95% upper bound: 0.3%) |
+| Posts sent to human review | 3.7% | **0.6%** |
+| Fakes from generators not used in training, flagged | 240 of 261 (92.0%) | **258 of 261 (98.9%)** |
+| Fakes cleared as authentic | 5 | **0** |
+
+| Also measured (now) | Result |
 |---|---|
-| Fakes flagged (recall) | 354 of 384 (92.2%) |
-| Real posts wrongly flagged | 0 of 616 (95% upper bound: 0.6%) |
-| Posts sent to human review | 4.4% |
-| Fakes of types never seen in training, flagged | 79.3% |
 | Scenario tests passed | 1,300 of 1,300 |
+| Edge-case families on target | 39 of 39 |
+
+The 95% range for recall is 98.2% to 99.5%.
 
 Full numbers are in [metrics.json](prototype/results/metrics.json).
 
@@ -51,8 +57,8 @@ Full numbers are in [metrics.json](prototype/results/metrics.json).
 You need Python 3; we tested with 3.14 on Windows. On macOS or Linux, use `python3` instead of `py -3.14`.
 
 ```powershell
-git clone https://github.com/ujeshauchitha-glitch/ISR.git
-cd ISR/prototype
+git clone https://github.com/ujeshauchitha-glitch/VERITAS.git
+cd VERITAS/prototype
 py -3.14 -m pip install numpy pillow
 py -3.14 evaluate.py
 py -3.14 run_demo.py
@@ -60,13 +66,14 @@ py -3.14 run_demo.py
 
 Then open <http://localhost:8765>.
 
-Run `evaluate.py` first: it trains the model and signs it with a key made on your machine, and the demo refuses a model it cannot verify. The first run takes about 9 minutes and uses about 1.5 GB of disk space.
+Run `evaluate.py` first: it trains the model and signs it with a key made on your machine, and the demo refuses a model it cannot verify. The first run builds the training bank and takes about an hour on six cores; it can be stopped and resumed. Later runs take about two minutes. It keeps about 2 GB in `cache/`.
 
 To run the tests:
 
 ```powershell
 py -3.14 tests/run_scenarios.py
 py -3.14 tests/check_search.py
+py -3.14 tests/edge_cases.py
 ```
 
 ## What's in the repo
@@ -83,7 +90,10 @@ The PDFs in `Submission/` describe an earlier version, so some of their numbers 
 
 ## Known limits
 
-- **New image generators are the main weak spot.** When a trusted-looking account posts a fake image with harmless text, 17 of 221 were cleared as authentic, almost all of them believed to come from a generator the system never trained on.
+- **Faint picture edits are the main weak spot.** All 12 missed fakes were pictures: 9 small splices and 3 from an unseen generator. None was cleared; they went to review or the watch list.
+- **A perfect cover still helps a fake.** If every fake picture came from a trusted account with harmless text and no direct proof, 13 of 679 would be cleared.
+- **Short partial fakes from trusted accounts** are often only watched, not flagged. In the edge-case suite, 3 of 24 one-second face swaps were flagged and none cleared.
+- **Reading captions is rule-based.** On new wording, written after the rules, it understood 25 of 34 captions (74%). Sarcasm and vague captions need a person.
 - **Real media is untested.** The forensic checks are tuned to our simulator and would need retraining on real photos, audio and video.
 - **Claim checking is narrow.** It only knows the facts in its own verified store.
 - **A missing watermark proves nothing.** It never counts as evidence that a post is real.

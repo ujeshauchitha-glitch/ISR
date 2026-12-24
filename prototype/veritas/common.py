@@ -247,6 +247,28 @@ def wm_image_zs(img: np.ndarray, keys) -> list[float]:
     return out
 
 
+def wm_image_rescaled_zs(img: np.ndarray, keys, sizes) -> list[tuple]:
+    """The same test for a picture that was cropped and scaled back up: that stretches the 32-pixel pattern, so each
+    plausible original size is tried. Returns (strongest z, size) per key; more tries, but chance stays below ~6."""
+    grey = Image.fromarray(gray(img).astype(np.float32), "F")
+    tiles = []
+    for s in sizes:
+        g = np.asarray(grey.resize((s, s), Image.BICUBIC), np.float64)
+        r = g - box_blur(g, 3)
+        i = np.arange(s) % WM_TILE
+        cell = (i[:, None] * WM_TILE + i[None]).ravel()
+        n = np.bincount(cell, minlength=WM_TILE ** 2)
+        tiles.append((np.bincount(cell, r.ravel(), WM_TILE ** 2) / n).reshape(WM_TILE, WM_TILE))
+    F = np.fft.fft2(np.stack(tiles))
+    out = []
+    for key in keys:
+        X = F * _wm_tile_conj(key)
+        cc = np.real(np.fft.ifft2(X / (np.abs(X) + 1e-12)))
+        z = (cc.max((1, 2)) - cc.mean((1, 2))) / (cc.std((1, 2)) + 1e-12)
+        out.append((float(z.max()), int(sizes[int(z.argmax())])))
+    return out
+
+
 def wm_image_z(img: np.ndarray, key: str) -> float:
     return wm_image_zs(img, [key])[0]
 

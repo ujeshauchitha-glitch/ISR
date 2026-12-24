@@ -23,10 +23,15 @@
   .cardq { border:1px solid var(--line); border-left:4px solid var(--fake); border-radius:8px; padding:8px 10px; margin-bottom:8px; cursor:pointer; }
   .cardq:hover, .cardq.sel { background:#f2f4f7; }
   .cardq.LIKELY_FAKE { border-left-color:var(--likely); } .cardq.UNCERTAIN { border-left-color:var(--unc); }
+  .cardq.DISCLOSED_AI, .cardq.DEBUNK, .cardq.ALTERED { border-left-color:var(--disc); } .cardq.UNVERIFIED { border-left-color:#475467; }
   .rank { font-weight:700; color:var(--mute); margin-right:6px; }
   .badge { display:inline-block; font-size:11px; font-weight:600; padding:1px 7px; border-radius:10px; color:#fff; }
   .b-FAKE{background:var(--fake)} .b-LIKELY_FAKE{background:var(--likely)} .b-UNCERTAIN{background:var(--unc)}
-  .b-AUTHENTIC{background:var(--ok)} .b-DISCLOSED_AI{background:var(--disc)}
+  .b-AUTHENTIC{background:var(--ok)} .b-DISCLOSED_AI,.b-DEBUNK,.b-ALTERED{background:var(--disc)}
+  .b-UNVERIFIED{background:#475467}
+  .strip { display:grid; grid-template-columns:52px 1fr 40px; gap:8px; align-items:center; font-size:12px; margin:6px 0; }
+  .strip .rail { height:14px; background:#e4e7ec; border-radius:3px; position:relative; overflow:hidden; }
+  .strip .rail i { position:absolute; top:0; bottom:0; background:var(--fake); }
   .meta { color:var(--mute); font-size:12px; }
   .snip { margin-top:3px; }
   .camp { font-size:11px; background:#fef3f2; color:#b42318; padding:1px 6px; border-radius:8px; margin-left:4px; }
@@ -71,6 +76,10 @@
       <h2>Human review lane · agent abstained <span class="note" id="watching"></span></h2>
       <div id="review" class="q" style="max-height:28vh"><div class="empty">Nothing uncertain yet.</div></div>
     </section>
+    <section style="margin-top:16px">
+      <h2>Labelled automatically · nobody has to look</h2>
+      <div id="labels" class="q" style="max-height:22vh"><div class="empty">No labels yet.</div></div>
+    </section>
   </div>
   <section id="detail"><div class="empty">Select a flagged item to see the verdict, the evidence and how the agent got there.</div></section>
   <section id="ticker"><h2>Live feed (everything the watcher picked up, newest first)</h2><table id="tick"></table></section>
@@ -89,7 +98,7 @@ function card(c, i) {
     <span class="rank">#${i+1}</span><span class="badge b-${c.verdict}">${c.verdict.replace("_"," ")}</span>${camp}
     <span class="meta" style="float:right">${media[c.media]} ${c.platforms.map(p=>plat[p].split(" ")[0]).join(", ")} · ${fmtT(c.ts)}</span>
     <div class="snip">${esc(c.text)}</div>
-    <div class="meta">priority ${c.priority.toFixed(3)} · p(fake) ${c.p.toFixed(2)} · reach ~${c.reach.toLocaleString()}</div></div>`;
+    <div class="meta">priority ${c.priority.toFixed(3)} · ${c.proof ? "direct proof" : "p(fake) " + c.p.toFixed(2)} · reach ~${c.reach.toLocaleString()}</div></div>`;
 }
 
 async function tick() {
@@ -106,9 +115,12 @@ async function tick() {
   $("flags").innerHTML = s.flags.length ? s.flags.map(card).join("") : '<div class="empty">Watching feeds…</div>';
   $("watching").textContent = s.watching ? `· ${s.watching} low-risk post(s) on watch, re-checked when copies appear` : "";
   $("review").innerHTML = s.review.length ? s.review.map(card).join("") : '<div class="empty">Nothing uncertain yet.</div>';
+  $("labels").innerHTML = s.labels.length ? s.labels.map(c => `<div class="cardq ${c.verdict} ${selected===c.id?'sel':''}" onclick="show('${esc(c.id)}')">
+    <span class="badge b-${c.verdict}">${c.verdict.replace("_"," ")}</span> <span class="meta">${media[c.media]} ${fmtT(c.ts)}</span>
+    <div class="snip">${esc(c.text)}</div></div>`).join("") : '<div class="empty">No labels yet.</div>';
   $("tick").innerHTML = "<tr><th>t</th><th>platform</th><th></th><th>post</th><th>verdict</th><th>p(fake)</th></tr>" +
     s.ticker.map(c => `<tr onclick="show('${esc(c.id)}')" style="cursor:pointer"><td>${fmtT(c.ts)}</td><td>${plat[c.platform]}</td><td>${media[c.media]}</td>
-      <td>${esc(c.text.slice(0,110))}</td><td><span class="badge b-${c.verdict}">${c.verdict.replace("_"," ")}</span></td><td>${c.p.toFixed(2)}</td></tr>`).join("");
+      <td>${esc(c.text.slice(0,110))}</td><td><span class="badge b-${c.verdict}">${c.verdict.replace("_"," ")}</span></td><td>${c.proof ? "proof" : c.p.toFixed(2)}</td></tr>`).join("");
 }
 
 async function show(id) {
@@ -118,14 +130,18 @@ async function show(id) {
   const summary = esc(e.summary).replace(/\[(E\d+)\]/g, '<span class="cite">[$1]</span>');
   const ev = e.evidence.map(x => `<tr><td class="cite">${x.id}</td><td>${esc(x.text)}</td><td>${esc(x.where)}</td>
       <td>${esc(x.type)}</td><td>${x.supports_fake ? "points to fake" : "context / counter-evidence"}</td></tr>`).join("");
-  const tr = d.trace.map(t => t.status === "skipped"
-      ? `<li class="skipped">⏭ ${t.tool}: skipped (${esc(t.why)})</li>`
+  const tr = d.trace.map(t => t.status !== "ran"
+      ? `<li class="skipped">${t.status === "failed" ? "✖" : "⏭"} ${t.tool}: ${t.status} (${esc(t.why)})</li>`
       : `<li>✔ <b>${t.tool}</b> · ${t.ms} ms${t.n_facts!==undefined?` · ${t.n_facts} finding(s)`:""}${t.note?` · <span class="meta">${esc(t.note)}</span>`:""}</li>`).join("");
   const gc = Object.entries(d.decision.group_contrib).map(([k,v]) => {
       const w = Math.min(Math.abs(v)*12, 50);
       const st = v >= 0 ? `left:50%;width:${w}%;background:#f04438` : `right:50%;width:${w}%;background:#12b76a`;
       return `<div class="contrib"><span class="l">${k}</span><div class="track"><i style="${st}"></i></div><span>${v>0?"+":""}${v}</span></div>`; }).join("");
   const hasMedia = d.media;
+  // where in the file the manipulated stretches are
+  const strips = Object.entries(d.decision.found || {}).map(([k, v]) => `<div class="strip"><span>${k === "audio" ? "Voice" : "Picture"}</span>
+    <div class="rail">${v.map(([a, b]) => `<i style="left:${100*a/d.seconds}%;width:${100*(b-a)/d.seconds}%" title="${a.toFixed(1)}-${b.toFixed(1)} s"></i>`).join("")}</div>
+    <span class="meta">${Math.round(100*v.reduce((t,[a,b])=>t+b-a,0)/d.seconds)}%</span></div>`).join("");
   $("detail").innerHTML = `
    <div class="top">
      ${hasMedia ? `<div><img src="/media/${id}.png"><div class="note">${d.media==="video" ? "sampled frames (red = suspected blended frame) + audio spectrogram" : d.media==="audio" ? "voice note spectrogram (0–8 kHz)" : "image as posted"}</div></div>` : ""}
@@ -136,6 +152,7 @@ async function show(id) {
        <div class="meta">${plat[d.platform]} · @${esc(d.account.handle)} (${d.account.age_days} days old, ${d.account.followers.toLocaleString()} followers) · posted ${fmtT(d.ts)} · item ${d.id}</div>
        <div class="snip" style="margin-top:6px">“${esc(d.full_text)}”</div>
        <div class="summary"><b>Why:</b> ${summary}</div>
+       ${strips ? `<div class="meta">Suspicious stretches in the ${d.seconds.toFixed(1)} s file</div>${strips}` : ""}
        ${d.siblings.length>1 ? `<div class="meta">Part of a cluster of ${d.siblings.length} near-identical posts.</div>` : ""}
        <div style="margin-top:8px"><button class="c" onclick="fb('${id}','confirm_fake')">Confirm fake</button>
          <button class="a" onclick="fb('${id}','mark_authentic')">Mark authentic</button>

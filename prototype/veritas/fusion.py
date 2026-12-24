@@ -13,6 +13,10 @@
   different evidence types (provenance / similarity / artifact / context) pushing
   towards fake. Repeated signals of one type never count twice.
 * Hard provenance rules come first (valid C2PA, known-fake match): these are facts.
+* The media-only route: the learned media scores have their own strict limits, set on thousands of genuine files nobody
+  trained on. Media over its limit is flagged even if the account and the caption look perfectly normal.
+* "Contains AI" is not "deceives": what the post says about its media (message.py) turns a fake into a debunk, a
+  disclosed AI picture or an altered film scene - unless it carries a false claim or could harm someone.
 No LLM is involved in scoring.
 """
 from __future__ import annotations
@@ -23,6 +27,8 @@ import math
 import numpy as np
 
 from .imagemodel import ImageModel
+from .message import Message
+from .sections import VideoModel, VoiceModel
 
 FEATURE_GROUPS = {
     "provenance": ["c2pa_present", "c2pa_valid", "c2pa_ai_declared", "c2pa_mismatch", "exif_present",
@@ -32,13 +38,14 @@ FEATURE_GROUPS = {
     "similarity": ["known_fake_match", "archive_match", "debunked_sim"],
     "context": ["acct_age_log", "acct_followers_log", "acct_verified", "acct_prior_flags", "acct_parody",
                 "fact_contradiction", "urgency", "campaign_accounts", "campaign_young_frac",
-                "obfuscation", "counter_speech", "ai_disclosed", "llm_leftover"],
+                "obfuscation", "counter_speech"],
     "image": ["diag_peak", "axis_peak", "spec_slope", "hf_drop", "res_autocorr", "noise_level",
               "noise_brightness_corr", "block_min_ratio", "low_noise_frac", "synth_score",
                         "linear_score"],
-    "audio": ["pitch_jitter", "hf_ratio_db", "band_4k_db", "pause_floor_db", "voiced_frac", "cutoff_khz"],
+    "audio": ["pitch_jitter", "hf_ratio_db", "band_4k_db", "pause_floor_db", "voiced_frac", "cutoff_khz",
+              "section_score"],
     "video": ["temporal_noise_ratio", "face_bg_noise_ratio", "ghost_frames", "interp_min_ratio", "transition_runs",
-              "identity_drift", "blink_rate", "lipsync_offset_ms", "lipsync_corr"],
+              "identity_drift", "blink_rate", "lipsync_offset_ms", "lipsync_corr", "section_score"],
 }
 EVIDENCE_TYPE = {"provenance": "provenance", "camera": "provenance", "watermark": "watermark",
                  "similarity": "similarity", "context": "context",
@@ -52,8 +59,14 @@ MODALITY_GROUPS = {
 # physics-only feature groups used by the one-class reality model
 REALITY_GROUPS = {"image": ["image"], "audio": ["audio"], "video": ["video", "audio"]}
 ALPHA_FAKE, ALPHA_REAL = 0.10, 0.03      # asymmetric: wrongly accusing a real post is the costlier error
-HOLD_REAL = 0.05                          # share of authentic pictures the picture-must-vouch rule may hold back
+HOLD_REAL = 0.05                          # share of authentic media the media-must-vouch rule may hold back
+STRICT_REAL = 0.0005                      # share of authentic media that may pass the media-only limit
+MEDIA_SCORES = {"image": {"image.synth_score": "image"}, "audio": {"audio.section_score": "audio"},
+                "video": {"video.section_score": "video", "audio.section_score": "audio"}}
 NOVELTY_P = 0.01                          # "unlike 99% of authentic captures"
+
+
+FLAGGED = ("FAKE", "LIKELY_FAKE")
 
 
 def modality(item) -> str:
@@ -63,6 +76,11 @@ def modality(item) -> str:
 def feature_names(mod: str, groups: list[str] | None = None) -> list[str]:
     gs = groups or MODALITY_GROUPS[mod]
     return [f"{g}.{n}" for g in gs for n in FEATURE_GROUPS[g]]
+
+
+def unexplained(dec: dict) -> bool:
+    """Media unlike any authentic capture that was NOT caught as fake: the sign of a generator we do not know yet."""
+    return dec["novelty_p"] < NOVELTY_P and dec["verdict"] in ("AUTHENTIC", "UNCERTAIN", "UNVERIFIED")
 
 
 class LogReg:
@@ -140,17 +158,27 @@ class Fusion:
         self.reality: dict[str, RealityModel] = {}
         self.reality_names: dict[str, list[str]] = {}
         self.expected: dict[str, float] = {}  # expected review / novelty rates (drift monitor)
-        self.quick: Fusion | None = None      # same model type, trained on the quick measurements
-        self.phys: dict[str, LogReg] = {}     # quick physics only: no account, text or context
-        self.image_model = None               # learned picture score (imagemodel.py)
-        self.image_limit = None               # score above which context alone may not clear a picture
-        self.exit: dict[str, dict] = {}       # per modality: scores below which the quick stage may clear a post
+        self.image_model = self.voice_model = self.video_model = None      # learned media detectors (bank.py)
+        self.media_limit: dict[str, dict] = {}  # per detector: "hold" = context may not clear above it, "flag" = strict
         self.cal_scores: dict[str, dict] = {}  # per modality: sorted calibration nonconformity scores per class
 
     # ---------------------------------------------------------------- training
+    def set_detectors(self, image, voice, video, genuine: dict):
+        """genuine: scores the detectors gave to authentic files that were not used in training."""
+        self.image_model, self.voice_model, self.video_model = image, voice, video
+        for k, s in genuine.items():
+            s = np.sort(s)
+            # 1 in 2,000 lies beyond most of the files we have, so the limit follows the exponential tail of the top 2%
+            u = float(np.quantile(s, 0.98))
+            tail = float((s[s > u] - u).mean())
+            self.media_limit[k] = dict(mark=float(np.quantile(s, 0.8)), hold=float(np.quantile(s, 1 - HOLD_REAL)),
+                                       flag=u + tail * math.log(0.02 / STRICT_REAL), n=len(s))
+        return self
+
     def fit(self, rows: list[dict], groups_override: dict | None = None):
         for mod in MODALITY_GROUPS:
-            rs = [r for r in rows if r["modality"] == mod]
+            # openly labelled AI media is neither a fake nor a real capture: it would only blur the line between them
+            rs = [r for r in rows if r["modality"] == mod and r.get("truth") != "disclosed"]
             if len(rs) < 8:
                 continue
             names = feature_names(mod, (groups_override or {}).get(mod))
@@ -181,7 +209,7 @@ class Fusion:
         """Mondrian split conformal: a separate threshold per class, so the coverage guarantee holds for
         authentic posts and for fakes separately (97% / 90%), not just on average."""
         for mod, m in self.models.items():
-            rs = [r for r in rows if r["modality"] == mod]
+            rs = [r for r in rows if r["modality"] == mod and r.get("truth") != "disclosed"]
             p = self.proba_rows(rs, mod) if rs else np.array([])
             y = np.array([r["label"] for r in rs])
             self.qhat[mod] = {"fake": self._q(1 - p[y == 1], self.alpha),
@@ -193,46 +221,13 @@ class Fusion:
                 Xr = np.array([[r["features"].get(n, 0.0) for n in rn] for r in authentic])
                 if len(Xr):
                     self.reality[mod].set_calibration(self.reality[mod].dist(Xr))
-        # The picture must vouch for itself: limit = 95th percentile of authentic calibration pictures.
-        s = [r["features"]["image.synth_score"] for r in rows if r["modality"] == "image" and r.get("truth") == "real"
-             and "image.synth_score" in r["features"]]
-        self.image_limit = float(np.quantile(s, 1 - HOLD_REAL)) if len(s) >= 20 else None
-        # expected rates for the drift monitor (same decision path as live)
-        dec = [self.decide(r["modality"], r["features"]) for r in rows if r["modality"] in self.models]
+        # Expected rates for the drift monitor: from authentic posts, on the same decision path as live. Fakes must not
+        # count here, or a flood of a new kind of fake would look normal.
+        dec = [self.decide(r["modality"], r["features"], r.get("message")) for r in rows
+               if r["modality"] in self.models and r.get("truth") == "real"]
         self.expected = dict(review=float(np.mean([d["verdict"] == "UNCERTAIN" for d in dec])) if dec else 0.1,
-                             novelty=float(np.mean([d["novelty_p"] < NOVELTY_P for d in dec])) if dec else 0.01)
+                             novelty=float(np.mean([unexplained(d) for d in dec])) if dec else 0.01)
         return self
-
-    # ---------------------------------------------------------------- quick stage of the cascade
-    def fit_quick(self, train: list[dict], calib: list[dict]):
-        """The quick stage may only CLEAR a post, never accuse one. Both limits sit at half the lowest score any
-        fake reached on the calibration feed. The physics-only score must pass as well, so a trusted or hijacked
-        account can never talk a fake past the media checks."""
-        tr, ca = ([dict(r, features=r["quick"]) for r in rows if r.get("quick")] for rows in (train, calib))
-        self.quick = Fusion(self.alpha, self.alpha_real).fit(tr).calibrate(ca)
-        for mod, names in self.quick.reality_names.items():
-            X, y = (np.array([[r["features"].get(n, 0.0) for n in names] for r in tr if r["modality"] == mod]),
-                    np.array([r["label"] for r in tr if r["modality"] == mod], float))
-            self.phys[mod] = LogReg(l2=2.0).fit(X, y)
-            fakes = [r for r in ca if r["modality"] == mod and r["label"]]
-            Xf = np.array([[r["features"].get(n, 0.0) for n in names] for r in fakes])
-            self.exit[mod] = dict(p=0.5 * float(self.quick.proba_rows(fakes, mod).min()),
-                                  physics=0.5 * float(self.phys[mod].predict(Xf).min()))
-        return self
-
-    def quick_clear(self, mod: str, feats: dict) -> tuple[dict, float, str | None]:
-        """(decision, physics-only score, reason to look deeper or None if the post can be cleared now)."""
-        d = self.quick.decide(mod, feats)
-        x = np.array([feats.get(n, 0.0) for n in self.quick.reality_names[mod]])
-        ph = float(self.phys[mod].predict(x)[0])
-        lim, g = self.exit[mod], feats.get
-        why = ("the quick result is not clearly authentic" if d["verdict"] != "AUTHENTIC" or d["p_fake"] > lim["p"] else
-               "the media physics alone is not clearly authentic" if ph > lim["physics"] else
-               "the physics is unusual for real captures" if d["novelty_p"] < 0.05 else
-               "another check found something suspicious" if d["agreeing_types"] or g("context.fact_contradiction")
-               or g("similarity.archive_match") or g("similarity.known_video_match") or g("provenance.c2pa_mismatch")
-               or g("video.ghost_frames") else None)
-        return d, ph, why
 
     def conformal_p(self, mod, label, score):
         """Conformal p-value: share of calibration items of this class that looked at least as atypical."""
@@ -245,7 +240,14 @@ class Fusion:
         return self.models[mod].predict(X)
 
     # ---------------------------------------------------------------- inference
-    def decide(self, mod: str, feats: dict) -> dict:
+    def media_over(self, mod, feats, which: str) -> list[str]:
+        """Media scores above their limit ("hold" or "flag")."""
+        return [n for n, k in MEDIA_SCORES.get(mod, {}).items()
+                if k in self.media_limit and feats.get(n, -99) > self.media_limit[k][which]]
+
+    def decide(self, mod: str, feats: dict, msg: Message | None = None) -> dict:
+        """First: is the media or claim false? Then _in_context: what does the post do with it?"""
+        msg = msg or Message()
         names = self.names[mod]
         x = np.array([feats.get(n, 0.0) for n in names])
         p = float(self.models[mod].predict(x)[0])
@@ -271,39 +273,46 @@ class Fusion:
             novelty_p = self.reality[mod].pvalue(novelty_d)
         # --- hard provenance / similarity facts first (ordered; conflicts go to a human)
         g = feats.get
-        contra = g("context.fact_contradiction", 0) > 0 and not g("context.counter_speech", 0)
+        contra = msg.claim in ("asserts", "unclear") and msg.strength > 0
         wm = bool(g("watermark.detected"))
         cam_ok = bool(g("camera.matched")) and not g("provenance.c2pa_mismatch")
         c2pa_cam = bool(g("provenance.c2pa_valid")) and not g("provenance.c2pa_ai_declared")
         vis = bool(g("watermark.vis_mark"))
         tagged = bool(g("provenance.iptc_ai")) or bool(g("provenance.exif_gen_software"))
         gen_signal = wm or vis or tagged
-        disclosed = (g("provenance.c2pa_valid") and g("provenance.c2pa_ai_declared")) or \
-                    (gen_signal and g("context.ai_disclosed"))
-        rule, resolved = None, None
+        c2pa_ai = bool(g("provenance.c2pa_valid")) and bool(g("provenance.c2pa_ai_declared"))
+        rule, resolved, hard = None, None, False
+        loud = self.media_over(mod, feats, "flag")
         # the post credits a newsroom and its camera fingerprint is present above chance (but below a full match)
         cam_partial = bool(g("camera.claims_outlet")) and g("camera.match_z", 0) >= 2.0
         if (gen_signal and (c2pa_cam or cam_ok)) or (vis and not (wm or tagged) and cam_partial):
             verdict, rule = "UNCERTAIN", "conflicting provenance: AI-generator marks AND camera credentials"
-        elif disclosed and not contra:
-            verdict, rule = "DISCLOSED_AI", ("valid C2PA manifest declares AI generation" if g("provenance.c2pa_valid")
-                                             else "AI-generator marks found and the post itself says it is AI-made")
         elif g("similarity.known_fake_match"):
-            verdict, rule = "FAKE", "reverse-image match to a verified fake"
+            verdict, rule, hard = "FAKE", "reverse-image match to a verified fake", True
+        elif c2pa_ai:
+            verdict, rule, hard = "FAKE", "valid C2PA manifest declares AI generation", True
         elif wm:
-            verdict, rule = "FAKE", "registered AI-generator watermark found, not disclosed as AI"
+            verdict, rule, hard = "FAKE", "registered AI-generator watermark found, not disclosed as AI", True
         elif tagged:
-            verdict, rule = "FAKE", "file metadata written by the generating tool declares AI generation, not disclosed"
+            verdict, rule, hard = "FAKE", "file metadata written by the generating tool declares AI generation, not disclosed", True
         elif vis:
             # a logo can be pasted onto anything: on its own it caps at LIKELY FAKE
             verdict = "FAKE" if pset == ["fake"] and len(agreeing) >= 2 else "LIKELY_FAKE"
             rule = "visible AI-generator logo, not disclosed as AI"
         elif c2pa_cam and not contra:
-            verdict, rule = "AUTHENTIC", "valid camera Content Credentials, pixels unaltered"
+            verdict, rule, hard = "AUTHENTIC", "valid camera Content Credentials, pixels unaltered", True
         elif cam_ok and not contra and not g("camera.claim_mismatch"):
-            verdict, rule = "AUTHENTIC", "sensor fingerprint matches a registered newsroom camera"
+            verdict, rule, hard = "AUTHENTIC", "sensor fingerprint matches a registered newsroom camera", True
         elif pset == ["fake"]:
             verdict = "FAKE" if len(agreeing) >= 2 else "LIKELY_FAKE"
+        elif loud:
+            verdict = "FAKE" if set(agreeing) - {"artifact"} else "LIKELY_FAKE"
+            rule = f"the media alone is beyond what {1 - STRICT_REAL:.2%} of genuine files show, whoever posted it"
+        elif pset != ["real"] and p >= 0.5 and (novelty_p < NOVELTY_P or self.media_over(mod, feats, "hold")):
+            # the combined score alone would be too weak here, but a second, separately trained media check agrees
+            verdict = "FAKE" if len(agreeing) >= 2 else "LIKELY_FAKE"
+            rule = "two separate media checks agree: the combined score, and " + (
+                "physics unlike any genuine capture" if novelty_p < NOVELTY_P else "the learned media detector")
         elif pset == ["real"]:
             verdict = "AUTHENTIC"
             if novelty_p < NOVELTY_P:
@@ -325,24 +334,65 @@ class Fusion:
                 verdict, resolved = "UNCERTAIN", None
         else:
             verdict = "UNCERTAIN"
-        if (verdict == "AUTHENTIC" and rule is None and mod == "image" and self.image_limit is not None
-                and g("image.synth_score", -99) > self.image_limit):
+        if verdict == "AUTHENTIC" and rule is None and self.media_over(mod, feats, "hold"):
             verdict, resolved = "UNCERTAIN", None
-            rule = "the picture itself looks suspicious: a trusted account or harmless text cannot vouch for it"
+            rule = "the media itself looks suspicious: a trusted account or harmless text cannot vouch for it"
         if verdict == "AUTHENTIC" and not c2pa_cam and g("camera.claim_mismatch"):
             verdict, resolved = "UNCERTAIN", None
             rule = "credited to a newsroom whose registered camera did not take the picture: not cleared without a human"
         if verdict == "AUTHENTIC" and not c2pa_cam and (
                 g("similarity.known_video_match") or g("similarity.known_fake_near")):
             verdict, rule = "UNCERTAIN", "resembles a verified fake, but its genuine original would match too"
-        if (verdict in ("AUTHENTIC", "UNCERTAIN") and mod != "text" and g("context.ai_disclosed") and not contra
-                and (rule is None or rule.startswith(("physics unlike", "the picture itself")))):
-            # Self-declared AI media is not deception. It is never cleared as a real capture either.
-            verdict, rule = "DISCLOSED_AI", "the post itself labels this media as AI-generated"
+        if (verdict == "LIKELY_FAKE" and rule is None and agreeing == ["provenance"] and g("camera.claim_mismatch")
+                and not contra and not self.media_over(mod, feats, "hold")):
+            # re-sharing also wipes out a camera fingerprint: a missing match alone is a doubt, not an accusation
+            verdict, rule = "UNCERTAIN", "credited to a newsroom, but its camera fingerprint was not found; the picture itself looks normal"
+        conflict = rule is not None and rule.startswith("conflicting")
+        if not conflict:
+            verdict, rule = self._in_context(mod, verdict, rule, msg, g, made_by_ai=gen_signal or c2pa_ai or bool(loud) or (
+                verdict in FLAGGED and "artifact" in agreeing), c2pa_ai=c2pa_ai, vouched=c2pa_cam or cam_ok)
         top = sorted(zip(names, c, x), key=lambda t: -t[1])[:5]
-        return dict(p_fake=p, prediction_set=pset, qhat=q, verdict=verdict, rule=rule, resolved=resolved,
+        return dict(p_fake=p, prediction_set=pset, qhat=q, verdict=verdict, rule=rule, resolved=resolved, hard=hard,
+                    harmful=msg.harmful, message=dict(claim=msg.claim, frame=msg.frame, alarming=msg.alarming),
                     group_contrib=by_group, agreeing_types=agreeing, novelty_p=novelty_p, novelty_d=novelty_d,
                     top_features=[(n, float(v), float(val)) for n, v, val in top])
+
+    @staticmethod
+    def _in_context(mod, verdict, rule, msg, g, made_by_ai, c2pa_ai, vouched):
+        """What the post does with its media. Media found to be fake stays a fake if it is presented as real."""
+        media = mod != "text"
+        frame = "disclosed" if c2pa_ai and msg.frame == "none" else msg.frame
+        false_claim = msg.claim == "asserts" and msg.strength >= 1
+        pushes = msg.alarming and msg.pressure > 0
+        if false_claim:                                    # no label excuses a claim the record contradicts
+            if verdict in FLAGGED or (media and made_by_ai):
+                return ("FAKE" if made_by_ai or verdict == "FAKE" else verdict), rule
+            if not vouched:
+                return ("UNCERTAIN" if g("context.acct_verified") else "LIKELY_FAKE"), "the claim contradicts a verified source on record"
+            return verdict, rule
+        suspect = verdict != "AUTHENTIC" or made_by_ai or bool(g("similarity.known_fake_match"))
+        if frame == "debunk" and suspect:
+            if media:
+                return "DEBUNK", "the media is or may be fake, and the post itself says so: a correction, not deception"
+            return ("AUTHENTIC" if verdict in FLAGGED or msg.claim == "denies" else verdict), "the post denies a false claim"
+        if media and frame in ("disclosed", "showcase", "fiction") and (suspect or frame == "disclosed"):
+            if g("similarity.known_fake_match") and frame != "showcase":
+                return verdict, rule                       # a verified deception does not become art by a new caption
+            if made_by_ai and (pushes or (msg.harmful and frame != "showcase")):
+                return "FAKE" if verdict == "FAKE" else "LIKELY_FAKE", \
+                    "AI-made or altered media used to push people to act or to discredit someone: a label does not excuse that"
+            if msg.alarming:
+                return "UNVERIFIED", "the media is labelled, but the serious claim beside it is not confirmed anywhere"
+            if frame == "fiction":
+                return "ALTERED", "altered or computer-made, and presented as fiction or a creative edit"
+            return "DISCLOSED_AI", ("valid C2PA manifest declares AI generation" if c2pa_ai else
+                                    "AI-generator marks found and the post itself says it is AI-made" if made_by_ai else
+                                    "the post itself labels this media as AI-generated")
+        newsroom = g("context.acct_verified") and g("context.acct_followers_log", 0) >= 4.3
+        if (verdict == "AUTHENTIC" or (verdict == "UNCERTAIN" and not media)) and msg.alarming and not (
+                vouched or newsroom or g("context.acct_parody") or msg.claim == "unclear"):
+            return "UNVERIFIED", "no sign of manipulation, but nothing on record confirms this serious claim"
+        return verdict, rule
 
     def outlier_notes(self, mod, feats, top_features):
         """Plain-language comparisons of the strongest features against AUTHENTIC reference content."""
@@ -361,9 +411,9 @@ class Fusion:
         rm = {k: dict(names=self.reality_names[k], med=m.med.tolist(), scale=m.scale.tolist(), mu=m.mu.tolist(),
                       inv=m.inv.tolist(), calib=m.calib.tolist()) for k, m in self.reality.items()}
         lr = lambda ms: {k: dict(mu=m.mu.tolist(), sd=m.sd.tolist(), w=m.w.tolist(), b=m.b) for k, m in ms.items()}
-        return json.dumps(dict(quick=json.loads(self.quick.to_json()) if self.quick else None, phys=lr(self.phys),
-                               exit=self.exit, image_limit=self.image_limit,
-                               image_model=self.image_model.to_dict() if self.image_model else None, alpha=self.alpha, alpha_real=self.alpha_real, names=self.names, qhat=self.qhat,
+        return json.dumps(dict(media_limit=self.media_limit, detectors={
+                                   k: m.to_dict() for k, m in (("image", self.image_model), ("voice", self.voice_model),
+                                                               ("video", self.video_model)) if m}, alpha=self.alpha, alpha_real=self.alpha_real, names=self.names, qhat=self.qhat,
                                ref=self.ref, expected=self.expected, reality=rm, cal_scores=self.cal_scores,
                                models=lr(self.models)), indent=1)
 
@@ -373,17 +423,13 @@ class Fusion:
         f = cls(d["alpha"], d.get("alpha_real", ALPHA_REAL))
         f.names, f.qhat, f.ref, f.expected = d["names"], d["qhat"], d["ref"], d.get("expected", {})
         f.cal_scores = d.get("cal_scores", {})
-        for src, dst in ((d["models"], f.models), (d.get("phys", {}), f.phys)):
-            for k, m in src.items():
-                lr = LogReg()
-                lr.mu, lr.sd, lr.w, lr.b = (np.array(m["mu"]), np.array(m["sd"]), np.array(m["w"]), m["b"])
-                dst[k] = lr
-        f.exit = d.get("exit", {})
-        f.image_limit = d.get("image_limit")
-        if d.get("image_model"):
-            f.image_model = ImageModel.from_dict(d["image_model"])
-        if d.get("quick"):
-            f.quick = cls.from_json(json.dumps(d["quick"]))
+        for k, m in d["models"].items():
+            lr = LogReg()
+            lr.mu, lr.sd, lr.w, lr.b = (np.array(m["mu"]), np.array(m["sd"]), np.array(m["w"]), m["b"])
+            f.models[k] = lr
+        f.media_limit = d.get("media_limit", {})
+        for k, m in d.get("detectors", {}).items():
+            setattr(f, f"{k}_model", {"image": ImageModel, "voice": VoiceModel, "video": VideoModel}[k].from_dict(m))
         for k, m in d.get("reality", {}).items():
             r = RealityModel()
             r.med, r.scale, r.mu, r.inv = (np.array(m["med"]), np.array(m["scale"]), np.array(m["mu"]),

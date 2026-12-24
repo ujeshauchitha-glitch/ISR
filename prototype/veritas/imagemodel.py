@@ -5,8 +5,11 @@ profile  - camera physics. Sensor noise grows with brightness, so the noise leve
            stand out even in dark or bright areas.
 cooc     - how neighbouring pixel differences occur together (steganalysis-style co-occurrence counts). Built from
            subtractions and table counts only.
-A small neural net and a logistic regression each turn both into one score. They are trained on their own simulated
-picture bank: every picture as made, plus three re-shares of it (cropped, rescaled, recoloured, recompressed). The unseen generator family G3 is never in the bank.
+scan     - windows of several shapes slide over a grain map and report the most and least grainy region, compared
+           with what its brightness predicts. This is what finds a small pasted patch.
+A small neural net and a logistic regression each turn all three into one score. They are trained on the picture bank of
+fakebank.py: thousands of randomised, made-up generators, every picture as made and re-shared. The unseen generator G3
+and the HELD_OUT families are never in the bank.
 """
 from __future__ import annotations
 
@@ -18,8 +21,7 @@ import numpy as np
 from .common import box_blur, gray, radial_spectrum
 
 OFFSET = 16384            # larger than any pixel difference used below
-BANK_KINDS = ("real", "real_denoised", "real_heavy", "G1", "G2", "splice")
-BANK_SEED, BANK_JOBS, BANK_PER_JOB, BANK_RESHARES = 200000, 320, 30, 3
+BANK_SEED, BANK_JOBS = 200000, 2100           # 32 pictures per part, each also re-shared once
 
 
 def integ(a):
@@ -93,10 +95,38 @@ def rich(img):
     return np.concatenate(f)
 
 
+SCAN_WINDOWS = ((14, 14), (22, 22), (32, 24), (24, 32), (40, 30))
+
+
+def scan(img) -> np.ndarray:
+    """Is the grain wrong somewhere? Three grain maps (log size, share of dead pixels, capped size), each compared with
+    its mean at that brightness, then averaged over sliding windows. Returns extremes and spread per window shape."""
+    g = gray(img).astype(np.float64)
+    h = (g[:-2, :-2] + g[:-2, 2:] + g[2:, :-2] + g[2:, 2:] + 4 * g[1:-1, 1:-1]
+         - 2 * (g[:-2, 1:-1] + g[2:, 1:-1] + g[1:-1, :-2] + g[1:-1, 2:]))          # blind to edges and slopes
+    e = np.abs(h) * 255
+    level = np.clip((box_blur(g, 5)[1:-1, 1:-1] * 8).astype(int), 0, 7).ravel()
+    n = np.maximum(np.bincount(level, minlength=8), 1)
+    out = []
+    for m in (np.log(np.minimum(e, np.quantile(e, .9) + 1e-6) + .5), (e < 1.5).astype(float), np.minimum(e, np.median(e) * 1.5)):
+        r = m - (np.bincount(level, m.ravel(), 8) / n)[level].reshape(m.shape)
+        r -= np.median(r)
+        sd = r.std() + 1e-6
+        I = integ(r / sd)
+        for a, b in SCAN_WINDOWS:
+            w = (I[a:, b:] - I[:-a, b:] - I[a:, :-b] + I[:-a, :-b])[::2, ::2] / np.sqrt(a * b)
+            out += [w.max(), w.min(), w.std()]
+        out.append(np.log(sd))
+    return np.array(out)
+
+
+N_SCAN = 3 * (3 * len(SCAN_WINDOWS) + 1)
+
+
 def features(img: np.ndarray, basic: dict) -> tuple[np.ndarray, dict]:
     """(feature vector, camera-physics profile). basic: the hand-made measurements of image_forensics."""
     p = noise_profile(img)
-    return np.concatenate([list(basic.values()), list(p.values()), rich(img)]), p
+    return np.concatenate([list(basic.values()), list(p.values()), scan(img), rich(img)]), p
 
 
 class ImageModel:
@@ -104,7 +134,7 @@ class ImageModel:
 
     net     - a neural net with one hidden layer. Far better on known kinds of fake, above all once re-shared.
     linear  - logistic regression. Weaker, but it holds up slightly better on generators it has never seen."""
-    HIDDEN, EPOCHS, BATCH, RATE, SMOOTH = 128, 25, 128, 1e-3, 0.02
+    HIDDEN, EPOCHS, BATCH, RATE, SMOOTH = 160, 25, 128, 1e-3, 0.02
     ARRAYS = ("fill", "m0", "s0", "mu", "sd", "w", "W1", "W2")
 
     def _z(self, X):

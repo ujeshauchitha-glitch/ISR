@@ -13,18 +13,44 @@ import secrets
 import threading
 import time
 from collections import deque
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 
 import numpy as np
 
 from .common import hmac_hex, jpeg_roundtrip, jpeg_roundtrip_u8
 from .explain import explain
-from .fusion import FEATURE_GROUPS, NOVELTY_P, Fusion, modality
-from .tools import (Memory, audio_forensics, camera_fingerprint, context_check, image_forensics,
-                    provenance_check, similarity_lookup, video_forensics, watermark_check)
+from .feedsim import FPS, SR
+from .fusion import FLAGGED, Fusion, modality, unexplained
+from .tools import (Memory, NothingToMeasure, silent, audio_forensics, camera_fingerprint, context_check, coordinated, image_forensics,
+                    provenance_check, similarity_lookup, video_forensics, watermark_check, watermark_rescaled)
 
 # Input limits: anything outside them is not analysed automatically (resource-exhaustion / malformed input).
 LIMITS = dict(text_chars=4000, image_px=2048, audio_s=120, video_frames=1500, video_px=1024)
+
+
+def _finite(group, features) -> dict:
+    """A measurement that came out NaN/inf (e.g. a flat region) carries no evidence: treat it as missing."""
+    return {f"{group}.{k}": v for k, v in features.items() if not isinstance(v, float) or math.isfinite(v)}
+
+
+def squares(img) -> list:
+    """The pixel checks work on squares. A wide or tall picture is covered by squares that overlap, none left out."""
+    h, w = img.shape[:2]
+    n = min(h, w)
+    if h == w:
+        return [img]
+    k = math.ceil(max(h, w) / n)
+    at = np.linspace(0, max(h, w) - n, k).astype(int)
+    return [np.ascontiguousarray(img[a:a + n] if h > w else img[:, a:a + n]) for a in at]
+
+
+# for pictures that need several squares: the one that shows most of this decides
+SQUARE_BY = {"watermark_check": "img_z", "camera_fingerprint": "match_z", "image_forensics": "synth_score",
+             "watermark_rescaled": "img_z"}
+
+
+def message_of(results):
+    return next((r.message for r in results if r.message is not None), None)
 
 
 def guard(item) -> str | None:
@@ -84,6 +110,11 @@ HARM = {"defence": 1.0, "public_safety": 1.0, "election": 0.95, "health": 0.9, "
 # Uncertain posts whose risk (topic harm x reach) is below this are watched instead of sent to a person; they are
 # re-scored automatically when copies appear, and escalate to a human as soon as their risk crosses it.
 WATCH_RISK = 0.2
+GROUP = {"provenance_check": "provenance", "similarity_lookup": "similarity", "watermark_check": "watermark",
+         "camera_fingerprint": "camera", "context_check": "context", "image_forensics": "image",
+         "audio_forensics": "audio", "video_forensics": "video", "watermark_rescaled": "watermark"}
+LABELS = ("DEBUNK", "DISCLOSED_AI", "ALTERED", "UNVERIFIED")      # published with a label; nobody has to look at them
+STRESS_FRAMES = 40                                               # the video stress test re-measures only this many
 
 
 @dataclass
@@ -92,7 +123,7 @@ class Case:
     verdict: str
     p_fake: float
     priority: float
-    lane: str                      # flag | review | watch | clear
+    lane: str                      # flag | review | watch | label | clear
     explanation: dict
     trace: list
     decision: dict
@@ -104,8 +135,7 @@ class Case:
 
 class Agent:
     def __init__(self, fusion: Fusion, index, audit_path: str | None = None, llm: bool = False,
-                 audit_key: bytes | None = None, stress_test: bool = True, watch_lane: bool = True,
-                 cascade: bool = True):
+                 audit_key: bytes | None = None, stress_test: bool = True, watch_lane: bool = True):
         self.fusion = fusion
         self.index = index
         self.memory = Memory()
@@ -114,7 +144,6 @@ class Agent:
         self._prev = "0" * 64
         self.llm = llm
         self.stress_test = stress_test
-        self.cascade = cascade                 # False: every post gets the full-depth checks
         self.groups: dict[str, str] = {}
         self.drift = DriftMonitor(fusion.expected)
         self._lock = threading.Lock()
@@ -128,15 +157,28 @@ class Agent:
                             "camera_fingerprint"],
                   "audio": ["provenance_check", "similarity_lookup", "context_check", "watermark_check"],
                   "video": ["provenance_check", "similarity_lookup", "context_check", "watermark_check"]}
-    QUICK_STEPS = {"audio": ["quick_audio"], "video": ["quick_video", "quick_audio"]}
     DEEP_STEPS = {"text": [], "image": ["image_forensics"], "audio": ["audio_forensics"],
                   "video": ["video_forensics", "audio_forensics"]}
-    # rules in Fusion.decide that rest on hard facts alone: physics cannot change them
-    HARD_RULES = ("valid C2PA", "AI-generator marks found", "reverse-image match", "registered AI-generator watermark",
-                  "file metadata written", "valid camera Content Credentials", "sensor fingerprint matches")
-
     def _run(self, step, item, feats, trace, results):
-        quick = step.startswith("quick_")
+        """Run one tool. A tool that fails must neither stop the agent nor help a post: see _examine."""
+        t0 = time.perf_counter()
+        try:
+            if step in SQUARE_BY and item.image is not None and item.image.shape[0] != item.image.shape[1]:
+                rs = [self._measure(step, replace(item, image=q), feats) for q in squares(item.image)]
+                r = max(rs, key=lambda r: (r.features.get("vis_mark", 0), r.features.get(SQUARE_BY[step], -99)))
+            else:
+                r = self._measure(step, item, feats)
+        except Exception as e:                                  # odd input: note it and go on without this evidence
+            trace.append(dict(tool=step, status="failed", why=str(e) if isinstance(e, NothingToMeasure) else type(e).__name__, ms=round((time.perf_counter() - t0) * 1000, 1)))
+            return
+        group = GROUP[step]
+        feats.update(_finite(group, r.features))
+        results.append(r)
+        trace.append(dict(tool=step, status="ran", ms=round((time.perf_counter() - t0) * 1000, 1), n_facts=len(r.facts), note=r.note))
+
+    def _measure(self, step, item, feats):
+        fu = self.fusion
+        limit = lambda k: fu.media_limit.get(k, {}).get("hold")
         if step == "provenance_check":
             r = provenance_check(item)
         elif step == "watermark_check":
@@ -148,73 +190,63 @@ class Agent:
         elif step == "context_check":
             r = context_check(item, self.memory)
         elif step == "image_forensics":
-            r = image_forensics(item.image, self.fusion.image_model)
-        elif step in ("audio_forensics", "quick_audio"):
-            r = audio_forensics(item.audio, quick)
+            r = image_forensics(item.image, fu.image_model)
+        elif step == "watermark_rescaled":
+            r = watermark_rescaled(item, feats.get("watermark.img_z", 0.0))
+        elif step == "audio_forensics":
+            r = audio_forensics(item.audio, fu.voice_model, limit("audio"))
         else:
-            r = video_forensics(item.frames, item.audio, quick)
-        group = {"provenance_check": "provenance", "similarity_lookup": "similarity",
-                 "watermark_check": "watermark", "camera_fingerprint": "camera",
-                 "context_check": "context", "image_forensics": "image", "audio_forensics": "audio",
-                 "video_forensics": "video", "quick_audio": "audio", "quick_video": "video"}[step]
-        # a measurement that came out NaN/inf (e.g. a flat region) carries no evidence: treat it as missing
-        feats.update({f"{group}.{k}": v for k, v in r.features.items()
-                      if not isinstance(v, float) or math.isfinite(v)})
-        results.append(r)
-        trace.append(dict(tool=step, status="ran", ms=round(r.ms, 1), n_facts=len(r.facts), note=r.note))
+            r = video_forensics(item.frames, item.audio, fu.video_model, limit("video"))
+        return r
 
     def run_tools_all(self, item):
         """Training/evaluation path: every full-depth tool, no early exit."""
         feats, trace, results = {}, [], []
         mod = modality(item)
-        for step in self.FACT_STEPS[mod] + self.DEEP_STEPS[mod]:
-            self._run(step, item, feats, trace, results)
-        return feats, trace, results
-
-    def quick_features(self, item, feats):
-        """Training path for the quick stage: the same facts, with quick instead of full-depth measurements."""
-        mod = modality(item)
-        if mod not in self.QUICK_STEPS:
-            return None
-        out = {k: v for k, v in feats.items() if k.split(".")[0] not in ("audio", "video")}
-        for step in self.QUICK_STEPS[mod]:
-            self._run(step, item, out, [], [])
-        return out
-
-    def _examine(self, item, mod):
-        """The cascade: hard facts -> quick physics -> deep forensics. Stops as soon as the answer is safe.
-        Returns (features, trace, results, decision, model that decided)."""
-        feats, trace, results = {}, [], []
-
-        def skip(why):
-            trace.extend(dict(tool=s, status="skipped", why=why, ms=0) for s in self.DEEP_STEPS[mod])
-
         for step in self.FACT_STEPS[mod]:
             self._run(step, item, feats, trace, results)
-        if mod != "text":
-            dec = self.fusion.decide(mod, self._fill_missing(mod, dict(feats)))
-            if self.cascade and (dec["rule"] or "").startswith(self.HARD_RULES):
-                skip(f"not needed: {dec['rule']}")
-                dec["stage"] = "facts"
-                return self._fill_missing(mod, feats), trace, results, dec, self.fusion
-        if self.cascade and mod in self.QUICK_STEPS and self.fusion.quick:
-            qf, qr = dict(feats), list(results)
-            for step in self.QUICK_STEPS[mod]:
-                self._run(step, item, qf, trace, qr)
-            qf = self._fill_missing(mod, qf)
-            dec, ph, why = self.fusion.quick_clear(mod, qf)
-            if why is None:
-                skip(f"not needed: quick physics is clearly authentic (score {ph:.3f}, "
-                     f"limit {self.fusion.exit[mod]['physics']:.3f})")
-                dec["stage"] = "quick"
-                return qf, trace, qr, dec, self.fusion.quick
-            trace[-1]["note"] = (trace[-1].get("note") or "") + f" -> deep checks: {why}"
+        self._deep(mod, item, feats, trace, results)
+        return feats, trace, results
+
+    def _deep(self, mod, item, feats, trace, results):
         for step in self.DEEP_STEPS[mod]:
+            if mod == "video" and step == "audio_forensics" and silent(item.audio):
+                trace.append(dict(tool=step, status="skipped", why="the clip has no sound", ms=0))
+            else:
+                self._run(step, item, feats, trace, results)
+        if self._look_for_stretched_mark(mod, feats):
+            self._run("watermark_rescaled", item, feats, trace, results)
+
+    def _look_for_stretched_mark(self, mod, feats):
+        return mod == "image" and not feats.get("watermark.detected") and \
+            feats.get("image.synth_score", -99) > self.fusion.media_limit.get("image", {}).get("mark", 99)
+
+    def _examine(self, item, mod):
+        """Hard facts first; the forensics only run if those do not settle the case.
+        Returns (features, trace, results, decision)."""
+        feats, trace, results = {}, [], []
+        for step in self.FACT_STEPS[mod]:
             self._run(step, item, feats, trace, results)
+        msg = message_of(results)
+        if mod != "text":
+            dec = self.fusion.decide(mod, self._fill_missing(mod, dict(feats)), msg)
+            if dec["hard"]:
+                trace.extend(dict(tool=s, status="skipped", why=f"not needed: {dec['rule']}", ms=0) for s in self.DEEP_STEPS[mod])
+                dec["stage"] = "facts"
+                return self._fill_missing(mod, feats), trace, results, dec
+        self._deep(mod, item, feats, trace, results)
         feats = self._fill_missing(mod, feats)
-        dec = self.fusion.decide(mod, feats)
+        dec = self.fusion.decide(mod, feats, msg)
         dec["stage"] = "deep"
-        return feats, trace, results, dec, self.fusion
+        failed = [t["tool"] for t in trace if t["status"] == "failed"]
+        if failed and dec["verdict"] == "AUTHENTIC":
+            dec["verdict"], dec["rule"] = "UNCERTAIN", f"a check could not be completed ({', '.join(failed)}): not cleared"
+        dec["found"] = {r.tool.split("_")[0]: r.signals["found"] for r in results if "found" in r.signals}   # where, in seconds
+        if (self.stress_test and item.media_kind and not dec["hard"] and dec["verdict"] in FLAGGED
+                and not feats.get("watermark.vis_mark")
+                and ("artifact" in dec["agreeing_types"] or (dec["rule"] or "").startswith(("the media alone", "two separate media")))):
+            self._stress(item, mod, feats, dec, trace, results)
+        return feats, trace, results, dec
 
     def _fill_missing(self, mod, feats):
         ref = self.fusion.ref.get(mod, {})
@@ -224,28 +256,35 @@ class Agent:
         return feats
 
     # ------------------------------------------------------------------ anti-harshness: stress test
-    def _stress(self, item, mod, feats, dec, trace):
-        """Re-measure the media after a harmless re-save. Evidence that vanishes under an everyday
-        transformation is too fragile to accuse anyone on: the verdict is softened, never hardened."""
+    def _stress(self, item, mod, feats, dec, trace, results):
+        """Re-measure the media after a harmless re-save. If it no longer points to fake, the evidence is too fragile to
+        accuse anyone on: the verdict is softened, never hardened."""
         t0 = time.perf_counter()
-        f2 = dict(feats)
+        f2, fu = dict(feats), self.fusion
         if item.media_kind == "image":
-            r = image_forensics(jpeg_roundtrip(item.image, 80), self.fusion.image_model)
-            f2.update({f"image.{k}": v for k, v in r.features.items()})
+            self._run("image_forensics", replace(item, image=jpeg_roundtrip(item.image, 80)), f2, [], [])
             how = "re-saved as JPEG quality 80"
         elif item.media_kind == "audio":
             rng = np.random.default_rng(0)
             a = item.audio.astype(np.float64) * 0.7 + rng.normal(size=len(item.audio)) * 10 ** (-65 / 20)
-            r = audio_forensics(a.astype(np.float32))
-            f2.update({f"audio.{k}": v for k, v in r.features.items()})
+            self._run("audio_forensics", replace(item, audio=a.astype(np.float32)), f2, [], [])
             how = "volume lowered 3 dB with faint background hiss added"
         else:
-            r = video_forensics(np.stack([jpeg_roundtrip_u8(f, 80) for f in item.frames]), item.audio)
-            f2.update({f"video.{k}": v for k, v in r.features.items()})
-            how = "frames re-encoded at JPEG quality 80"
-        d2 = self.fusion.decide(mod, f2)
-        q = dec["qhat"]["fake"] if isinstance(dec["qhat"], dict) else dec["qhat"]
-        survived = (1 - d2["p_fake"]) <= q
+            # only the suspicious stretch: that is where the accusation comes from
+            T, n = len(item.frames), STRESS_FRAMES
+            found = next((r.signals["found"] for r in results if r.tool == "video_forensics" and "found" in r.signals), None)
+            mid = (found[0][0] + found[0][1]) / 2 * FPS if found else T / 2
+            a = int(np.clip(mid - n / 2, 0, max(T - n, 0)))
+            hop = SR // FPS
+            cut = replace(item, audio=item.audio[a * hop:(a + n) * hop] if item.audio is not None else None,
+                          frames=np.stack([jpeg_roundtrip_u8(f, 80) for f in item.frames[a:a + n]]))
+            blinks = f2.get("video.blink_rate")
+            self._run("video_forensics", cut, f2, [], [])
+            if blinks is not None:
+                f2["video.blink_rate"] = blinks                    # too short a cut to count blinks
+            how = f"{min(n, T)} frames re-encoded at JPEG quality 80"
+        d2 = fu.decide(mod, f2, message_of(results))
+        survived = d2["p_fake"] >= 0.5 or bool(fu.media_over(mod, f2, "hold"))
         dec["stress"] = dict(how=how, p_before=dec["p_fake"], p_after=d2["p_fake"], survived=bool(survived))
         trace.append(dict(tool="stress_test", status="ran", ms=round((time.perf_counter() - t0) * 1000, 1),
                           note=f"{how}: p_fake {dec['p_fake']:.2f} -> {d2['p_fake']:.2f}"
@@ -260,20 +299,17 @@ class Agent:
         bad = guard(item)
         if bad:
             return self._rejected(item, mod, bad, now)
-        feats, trace, results, dec, model = self._examine(item, mod)
+        feats, trace, results, dec = self._examine(item, mod)
         trace.append(dict(tool="calibrated_fusion", status="ran", ms=round((time.perf_counter() - t0) * 1000, 1),
                           note=f"p_fake={dec['p_fake']:.2f}, conformal set={dec['prediction_set']}, "
                                f"reality p={dec['novelty_p']:.3f} (ms = whole pipeline so far)"))
-        if (self.stress_test and item.media_kind and dec["rule"] is None
-                and dec["verdict"] in ("FAKE", "LIKELY_FAKE") and "artifact" in dec["agreeing_types"]):
-            self._stress(item, mod, feats, dec, trace)
-        exp = explain(item, dec, results, model, mod, use_llm=self.llm)
-        dups = self.memory.near_duplicates(item)
+        exp = explain(item, dec, results, self.fusion, mod, use_llm=self.llm)
+        dups = self._copies(item, results)
         lane, priority, risk = self._lane(item, dec, feats, results, dups)
         group = min((self.groups.get(d.id, d.id) for d in dups), default=item.id)
         self.groups[item.id] = group
         self.memory.add(item)
-        self.drift.add(dec["verdict"] == "UNCERTAIN", item.media_kind is not None and dec["novelty_p"] < NOVELTY_P)
+        self.drift.add(dec["verdict"] == "UNCERTAIN", item.media_kind is not None and unexplained(dec))
         case = Case(item=item, verdict=dec["verdict"], p_fake=dec["p_fake"], priority=round(float(priority), 4),
                     lane=lane, explanation=exp, trace=trace, decision=dec, features=feats,
                     processed_at=(now if now is not None else item.ts) + 2.0, campaign_key=group)
@@ -287,6 +323,10 @@ class Agent:
         self._audit(case)
         return case
 
+    def _copies(self, item, results):
+        m = message_of(results)
+        return coordinated(item, self.memory.near_duplicates(item), m is not None and (m.strength > 0 or m.alarming or m.pressure > 0))
+
     def _lane(self, item, dec, feats, results, dups):
         topic = next((r.note for r in results if r.tool == "context_check" and r.note), "general")
         harm = HARM.get(topic, 0.35)
@@ -295,8 +335,17 @@ class Agent:
         camp = feats.get("context.campaign_accounts", 0.0)
         p, v = dec["p_fake"], dec["verdict"]
         risk = harm * reach_f * (1 + 0.5 * camp)
-        if v in ("FAKE", "LIKELY_FAKE"):
-            return "flag", p * risk * (1.0 if v == "FAKE" else 0.8), risk
+        if dec.get("harmful"):                                   # puts words or deeds on a person in authority
+            risk = min(1.5, risk * 1.5)
+        if v in FLAGGED:
+            if dec["hard"]:                                      # direct proof, whatever the statistical score says
+                p = 1.0
+            return "flag", max(p, 0.5) * risk * (1.0 if v == "FAKE" else 0.8), risk
+        if v in LABELS:
+            # the label goes out by itself; only a coordinated push of an unconfirmed claim needs a person
+            if v == "UNVERIFIED" and camp >= math.log1p(2) and risk >= WATCH_RISK:
+                return "review", 0.6 * max(p, 0.5) * risk, risk
+            return "label", 0.0, risk
         if v == "UNCERTAIN":
             hard = (dec.get("rule") or "").startswith(("conflicting", "input rejected"))
             if self.watch_lane and not hard and risk < WATCH_RISK:
@@ -307,17 +356,14 @@ class Agent:
     def _recheck(self, item, now) -> Case:
         """Re-run the chain on a watched post now that copies of it have appeared (coordination and reach grow)."""
         mod = modality(item)
-        feats, trace, results, dec, model = self._examine(item, mod)
-        if (self.stress_test and item.media_kind and dec["rule"] is None
-                and dec["verdict"] in ("FAKE", "LIKELY_FAKE") and "artifact" in dec["agreeing_types"]):
-            self._stress(item, mod, feats, dec, trace)
-        dups = self.memory.near_duplicates(item)
+        feats, trace, results, dec = self._examine(item, mod)
+        dups = self._copies(item, results)
         lane, priority, risk = self._lane(item, dec, feats, results, dups)
         trace.append(dict(tool="watch_recheck", status="ran", ms=0,
                           note=f"re-scored after {len(dups)} copies appeared: {dec['verdict']} (lane {lane}, risk {risk:.2f})"))
         if lane != "watch":
             self.watched.pop(item.id, None)
-        exp = explain(item, dec, results, model, mod, use_llm=self.llm)
+        exp = explain(item, dec, results, self.fusion, mod, use_llm=self.llm)
         case = Case(item=item, verdict=dec["verdict"], p_fake=dec["p_fake"], priority=round(float(priority), 4),
                     lane=lane, explanation=exp, trace=trace, decision=dec, features=feats,
                     processed_at=now + 2.0, campaign_key=self.groups.get(item.id, item.id))

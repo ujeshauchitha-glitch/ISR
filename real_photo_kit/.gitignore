@@ -1,0 +1,4 @@
+data/
+send_back/
+.venv/
+__pycache__/
